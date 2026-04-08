@@ -43,16 +43,17 @@ def __(__file__):
 
 @app.cell
 def __():
-    return
+    n_var = 518
+    return (n_var,)
 
 
 @app.cell
-def __(np):
+def __(n_var, np):
     #read_counts_array = np.load("results/data_analysis/redeem/bmmc_read_counts.npy")
     #read_counts_array = np.load("results/data_analysis/redeem/bmmc_read_counts_500.npy")
     #read_counts_array = np.load("results/data_analysis/redeem/bmmc_read_counts_1000.npy")
-    #read_counts_array = np.load("results/data_analysis/redeem/bmmc_read_counts_518.npy")
-    read_counts_array = np.load("results/data_analysis/redeem/bmmc_read_counts_116.npy")
+    read_counts_array = np.load(f"results/data_analysis/redeem/bmmc_read_counts_{n_var}.npy")
+    #read_counts_array = np.load("results/data_analysis/redeem/bmmc_read_counts_116.npy")
 
     num_cells, num_mutations, num_states = read_counts_array.shape
     return num_cells, num_mutations, num_states, read_counts_array
@@ -65,11 +66,13 @@ def __():
 
 
 @app.cell
-def __(pd):
+def __(n_var, pd):
     #reference = "results/data_analysis/redeem/bmmc_ref.csv"
     #reference = "results/data_analysis/redeem/bmmc_ref_500.csv"
     #reference = "results/data_analysis/redeem/bmmc_ref_1000.csv"
-    reference = "results/data_analysis/redeem/bmmc_ref_116.csv"
+    #reference = "results/data_analysis/redeem/bmmc_ref_116.csv"
+    reference = f"results/data_analysis/redeem/bmmc_ref_{n_var}.csv"
+
 
     reference = pd.read_table(reference, delimiter= ",")
     #reference["x"]
@@ -102,6 +105,7 @@ def __(
     compute_mutation_prob_matrix,
     error_rates,
     mutation_positions,
+    n_var,
     num_cells,
     pd,
     prior_mut,
@@ -122,7 +126,7 @@ def __(
     # Convert the 3D numpy array into a list of DataFrames
     for error_rate in error_rates:
         print(f"Computing mutation probability matrix for error rate {error_rate:.9f}")
-        output_file = f"results/data_analysis/redeem/mutation_prob_matrices/n_116_variants/{error_rate:.9f}.csv"
+        output_file = f"results/data_analysis/redeem/mutation_prob_matrices/n_{n_var}_variants/{error_rate:.9f}.csv"
         read_count_list = []
         for i in range(num_cells):
                 # Create a DataFrame for each cell's read counts with required columns
@@ -175,7 +179,7 @@ def __(n_nan):
 
 
 @app.cell
-def __(mutation_prob_values, np):
+def __(mutation_prob_values):
     print(f"Matrix shape: {mutation_prob_values.shape}")
     print(f"NaN count: {mutation_prob_values.isna().sum().sum()}")
     print(f"Min: {mutation_prob_values.values.min():.6e}, Max: {mutation_prob_values.values.max():.6e}")
