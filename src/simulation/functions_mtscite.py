@@ -2,7 +2,11 @@
 ## functions to compute mutation probability matrix for mt-scite
 
 # import joanna's mutation probability calculation
-with open('../software/mt-SCITE/Notebooks/mito/genotyping.py') as f:
+import os as _os
+_genotyping_path = _os.path.join(
+    _os.path.dirname(_os.path.abspath(__file__)),
+    '../../software/mt-SCITE/Notebooks/mito/genotyping.py')
+with open(_genotyping_path) as f:
     exec(f.read())
 
 # functions that wrap the calculations, based on joanna's cell_prob(e_rate)
