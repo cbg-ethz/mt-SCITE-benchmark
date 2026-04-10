@@ -104,6 +104,7 @@ write.csv(x=ref, file = "results/data_analysis/maester/ref.csv",
 #------------------------------------------------------------------------------#
 # 7. Compute genome-wide per-cell VAF and recover informative variants
 #    (mirrors van Galen et al. MAESTER 2021, script 4.2)
+#    https://github.com/petervangalen/MAESTER-2021/blob/main/4_CH_sample/4.2_Variant_Selection.R
 #
 #    Memory strategy: never build the full ~49k x n_cells AF matrix.
 #    Process one alt base at a time (~12k variants), compute row-wise
@@ -156,11 +157,13 @@ rm(cov_mat); gc()
 vars.tib$mean_cov <- mean_cov_vec[vars.tib$pos]
 
 # 7c. First-pass filter (coverage + clonality) before quality ----------------
-#     Reduces ~49k variants to a manageable number before the slow quality loop.
-#     n0 = number of cells where VAF is exactly 0, so n0 > 0.9 * n_all_cells
-#     selects variants absent in >90% of cells (i.e. rare/clonal, not germline).
+#     Use the RELAXED clonality threshold (>50% absent) so that quality is
+#     computed for all candidates needed by both the validation (strict) and
+#     the mt-SCITE (relaxed) selections downstream.
+#     n0 = number of cells where VAF is exactly 0, so n0 > 0.5 * n_all_cells
+#     selects variants absent in >50% of cells (excludes germline).
 vars_prefilter.tib <- vars.tib %>%
-  filter(mean_cov > 5, n0 > 0.9 * n_all_cells) %>%
+  filter(mean_cov > 5, n0 > 0.5 * n_all_cells) %>%
   filter(!grepl("^3107_", var))
 
 cat("After coverage/clonality pre-filter:", nrow(vars_prefilter.tib), "variants\n")
@@ -244,9 +247,16 @@ vars_filter.tib <- vars_filter.tib %>%
 cat(sprintf("After blocklist: %d variants (removed %d)\n",
             nrow(vars_filter.tib), n_before_block - nrow(vars_filter.tib)))
 
-# 7e. Test variant selection thresholds ---------------------------------------
-#     Authors tested min_clone_size x min_vaf combinations.
-#     Final paper selection (a==4): >=10 cells with >50% VAF per cell.
+# 7f. VALIDATION: reproduce the authors' 26 variants -------------------------
+#     Apply the STRICT filters (n0 > 0.9, n50 >= 10) to confirm we recover
+#     the same variant set as van Galen et al.
+cat("=== Validation: reproducing authors' 26 variants ===\n")
+
+# Apply strict clonality filter on top of the already quality+blocklist filtered set
+vars_strict.tib <- vars_filter.tib %>%
+  filter(n0 > 0.9 * n_all_cells)
+
+# Test the authors' threshold combinations
 conditions.tib <- expand.grid(
   min_clone_size = c(5, 10),
   min_vaf = c("n10", "n50"),
@@ -258,32 +268,31 @@ conditions.tib <- expand.grid(
 for (i in seq_len(nrow(conditions.tib))) {
   cs <- conditions.tib$min_clone_size[i]
   vf <- conditions.tib$min_vaf[i]
-  selected <- vars_filter.tib %>% filter(.data[[vf]] >= cs)
+  selected <- vars_strict.tib %>% filter(.data[[vf]] >= cs)
   conditions.tib$n_vois[i] <- nrow(selected)
   cat(sprintf("  %s >= %d cells: %d variants\n", vf, cs, nrow(selected)))
 }
 
-# Apply authors' final criterion: n50 >= 10
-voi_recovered <- vars_filter.tib %>% filter(n50 >= 10)
+# Authors' final criterion (a==4): n50 >= 10
+voi_recovered <- vars_strict.tib %>% filter(n50 >= 10)
+cat(sprintf("\nStrict selection (>=10 cells with >50%% VAF): %d variants\n", nrow(voi_recovered)))
 
-cat("\nFinal selection (>=10 cells with >50%% VAF):", nrow(voi_recovered), "variants\n\n")
-
-# 7f. Compare with known 26 variants -----------------------------------------
+# Compare with known 26 variants
 known <- voi$variant_label
 n_recovered <- sum(known %in% voi_recovered$var)
 n_missed    <- sum(!known %in% voi_recovered$var)
 n_extra     <- sum(!voi_recovered$var %in% known)
 
-cat(sprintf("Recovered: %d / %d known variants\n", n_recovered, length(known)))
-cat(sprintf("Missed:    %d\n", n_missed))
-cat(sprintf("Extra:     %d\n\n", n_extra))
+cat(sprintf("  Recovered: %d / %d known variants\n", n_recovered, length(known)))
+cat(sprintf("  Missed:    %d\n", n_missed))
+cat(sprintf("  Extra:     %d\n\n", n_extra))
 
 if (n_missed > 0) {
   missed <- known[!known %in% voi_recovered$var]
   missed_info <- vars.tib %>%
     filter(var %in% missed) %>%
     select(var, mean_af, mean_cov, n0, n10, n50)
-  cat("Missed variants (why didn't they pass?):\n")
+  cat("  Missed variants (why didn't they pass?):\n")
   print(as.data.frame(missed_info))
   cat("\n")
 }
@@ -292,10 +301,120 @@ if (n_extra > 0) {
   extra_info <- voi_recovered %>%
     filter(!var %in% known) %>%
     select(var, mean_af, mean_cov, quality, n10, n50)
-  cat("Extra variants (not in known 26):\n")
+  cat("  Extra variants (not in known 26):\n")
   print(as.data.frame(extra_info))
   cat("\n")
 }
 
-cat("All selected variants:\n")
-print(as.data.frame(voi_recovered %>% select(var, mean_af, mean_cov, quality, n10, n50)))
+# 7g. MT-SCITE SELECTION: relaxed filters for tree inference ------------------
+#     quality >= 30, mean_cov > 5:  data quality (applied above)
+#     n0 > 0.5 * n_all_cells:      exclude germline (applied in 7c pre-filter)
+#     n1 >= 2:                      minimal signal (replaces n50 >= 10)
+#     Blocklist:                    applied above
+cat("=== mt-SCITE selection: relaxed filters for tree inference ===\n")
+
+voi_mtscite <- vars_filter.tib %>%
+  filter(n50 >= 2)
+
+cat(sprintf("mt-SCITE variant set: %d variants (n50 >= 2, absent in >50%% of cells)\n",
+            nrow(voi_mtscite)))
+cat(sprintf("  (vs. %d variants from authors' strict filters)\n\n", nrow(voi_recovered)))
+
+# Show how many of the original 26 are included
+n_orig_in_mtscite <- sum(known %in% voi_mtscite$var)
+cat(sprintf("  Includes %d / %d of the authors' 26 variants\n", n_orig_in_mtscite, length(known)))
+cat(sprintf("  Additional variants: %d\n\n", nrow(voi_mtscite) - n_orig_in_mtscite))
+
+cat("mt-SCITE variant set:\n")
+print(as.data.frame(voi_mtscite %>% select(var, mean_af, mean_cov, quality, n1, n10, n50)))
+
+#------------------------------------------------------------------------------#
+# 8. Build positive cells tibble and save mt-SCITE variant set
+#    (mirrors authors' approach in 4.2, lines 227ff)
+#------------------------------------------------------------------------------#
+
+# Parse variant info from labels
+mtscite_vars <- voi_mtscite$var
+mtscite_pos  <- as.numeric(sub("_.*", "", mtscite_vars))
+mtscite_ref  <- sub(">.*", "", sub("^[0-9]+_", "", mtscite_vars))
+mtscite_n_variants <- length(mtscite_vars)
+
+# 8a. List cell IDs that are positive for each variant (VAF > 1%) ------------
+positive_cells.ls <- list()
+for (v in mtscite_vars) {
+  pos <- as.numeric(sub("_.*", "", v))
+  alt <- sub(".*>", "", v)
+  vaf_vec <- count_mats[[alt]][pos, ] / total_mat[pos, ] * 100
+  vaf_vec[is.nan(vaf_vec)] <- 0
+  positive_cells.ls[[v]] <- names(vaf_vec)[vaf_vec > 1]
+}
+
+# Build tibble of cells marked by each variant
+positive_cells_mtscite.tib <- as_tibble(
+  bind_rows(lapply(positive_cells.ls, function(x) data.frame(cell = x)),
+            .id = "variant")[, 2:1]
+) %>%
+  mutate(variant = factor(variant, levels = mtscite_vars))
+
+# Add coverage per cell per variant position (total_mat is already in memory)
+positive_cells_mtscite.tib$cov <- apply(positive_cells_mtscite.tib, 1, function(x) {
+  total_mat[as.numeric(sub("_.*", "", x[2])), x[1]]
+})
+
+# 8b. Add CellType -----------------------------------------------------------
+#     Source: 4.4_positive_cells.txt (covers cells positive for original 26 variants).
+#     Cells only in the relaxed set will have NA CellType.
+celltype_lookup <- read.csv(
+  "data/data_miller_maester_2022/4.4_positive_cells.txt", sep = "\t"
+) %>%
+  select(cell, CellType) %>%
+  distinct(cell, .keep_all = TRUE)
+
+positive_cells_mtscite.tib <- positive_cells_mtscite.tib %>%
+  left_join(celltype_lookup, by = "cell")
+
+# 8c. Add TRB_CDR3 from TCR clonotypes ---------------------------------------
+#     TCR CSV barcodes lack the "-1" suffix used in the SummarizedExperiment.
+tcr.tib <- read_csv(
+  "data/data_miller_maester_2022/GSM5534712_BPDCN712_TCR_clonotypes.csv",
+  show_col_types = FALSE
+) %>%
+  select(BC, TRB_CDR3) %>%
+  mutate(cell = paste0(BC, "-1"))
+
+positive_cells_mtscite.tib <- positive_cells_mtscite.tib %>%
+  left_join(select(tcr.tib, cell, TRB_CDR3), by = "cell")
+
+n_unique_cells <- length(unique(positive_cells_mtscite.tib$cell))
+cat(sprintf("mt-SCITE positive cells tibble: %d entries, %d unique cells, %d variants\n",
+            nrow(positive_cells_mtscite.tib), n_unique_cells, mtscite_n_variants))
+cat(sprintf("  CellType available: %d / %d cells\n",
+            sum(!is.na(positive_cells_mtscite.tib$CellType)), nrow(positive_cells_mtscite.tib)))
+cat(sprintf("  TRB_CDR3 available: %d / %d cells\n",
+            sum(!is.na(positive_cells_mtscite.tib$TRB_CDR3)), nrow(positive_cells_mtscite.tib)))
+
+# 8d. Build 3D read count array (cells x variants x 4 bases) -----------------
+unique_cells_mtscite <- unique(positive_cells_mtscite.tib$cell)
+mtscite_n_cells <- length(unique_cells_mtscite)
+
+out_mtscite <- array(0L, dim = c(mtscite_n_cells, mtscite_n_variants, 4),
+                     dimnames = list(unique_cells_mtscite, mtscite_vars,
+                                     c("A", "C", "G", "T")))
+
+for (k in seq_along(mtscite_vars)) {
+  pos <- mtscite_pos[k]
+  out_mtscite[, k, 1] <- as.integer(A_mat[pos, unique_cells_mtscite])
+  out_mtscite[, k, 2] <- as.integer(C_mat[pos, unique_cells_mtscite])
+  out_mtscite[, k, 3] <- as.integer(G_mat[pos, unique_cells_mtscite])
+  out_mtscite[, k, 4] <- as.integer(T_mat[pos, unique_cells_mtscite])
+}
+
+# 8e. Save -------------------------------------------------------------------
+np$save("results/data_analysis/maester/read_counts_mtscite.npy", out_mtscite)
+
+write.csv(x = mtscite_ref, file = "results/data_analysis/maester/ref_mtscite.csv",
+          quote = FALSE, row.names = FALSE)
+
+cat(sprintf("Saved: read_counts_mtscite.npy (%d cells x %d variants x 4)\n",
+            mtscite_n_cells, mtscite_n_variants))
+cat(sprintf("Saved: ref_mtscite.csv (%d reference alleles)\n", length(mtscite_ref)))
