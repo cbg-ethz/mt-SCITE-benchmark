@@ -16,12 +16,12 @@ Mean coverage               > 5                         > 5                     
 Base quality                >= 30                       >= 30                       —
 Germline / clonality        Absent in >90% of cells     Absent in >50% of cells     —
                             (n0 > 0.9 * n_cells)        (n0 > 0.5 * n_cells)
-Clone size / signal         >=10 cells with >50% VAF    >=2 cells with >50% VAF     Shared across >15 cells
-                            (n50 >= 10)                 (n50 >= 2)
+Clone size / signal         >=10 cells with >50% VAF    — (none, let model decide)  Shared across >15 cells
+                            (n50 >= 10)
 Blocklist                   K562/BT142 controls         K562/BT142 controls         —
                             + pos 3107 (ref=N)          + pos 3107 (ref=N)
                             + 1583_A>G (manual)         + 1583_A>G (manual)
-N variants after filtering  26                          ~300                        518
+N variants after filtering  26                          TBD (all passing quality)   518
 
 --- Downstream mt-SCITE settings ---
 
@@ -35,10 +35,11 @@ NaN guard: fillna(prior)    Yes                         Yes                     
 MAESTER validation:   Reproduces the 26 variants from van Galen et al. (MAESTER 2021, script 4.2)
                       using the same quality, clonality, blocklist, and clone size filters.
 
-MAESTER mt-SCITE:     Relaxes clonality (50% vs 90%) and clone size (n50>=2 vs n50>=10) to include
-                      more variants for tree inference. mt-SCITE's error rate learning and downstream
-                      filtering (mutation prob >90% in >=2 cells, germline removal, missing data,
-                      proximity filter) further refines this set.
+MAESTER mt-SCITE:     Relaxes clonality (50% vs 90%) and drops the clone size filter entirely.
+                      All variants passing quality, coverage, germline, and blocklist filters are
+                      passed to the probabilistic model. mt-SCITE's error rate learning decides
+                      which variants carry real signal — analogous to the YFV pipeline where
+                      flt_pmat filters on P(mutation) after the model runs.
 
 ReDeeM:               Variant selection is based on abundance (shared across >15 cells) from
                       ReDeeM genotyping calls, not per-cell VAF thresholds. No quality or

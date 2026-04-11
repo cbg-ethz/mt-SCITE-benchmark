@@ -37,17 +37,40 @@ def __():
 
 
 @app.cell
-def __(np):
-    read_counts_array = np.load("results/data_analysis/maester/read_counts_mtscite.npy")
+def __():
+    # === CONFIG: switch between variant sets ===
+    # "26_variants" — authors' published 26 variants (validation)
+    # "relaxed"     — all quality-filtered variants for mt-SCITE
+    VARIANT_SET = "26_variants"
 
-    num_cells, num_mutations, num_states = read_counts_array.shape
-    return num_cells, num_mutations, num_states, read_counts_array
+    DATA_DIR = "results/data_analysis/maester"
+    configs = {
+        "26_variants": {
+            "read_counts": f"{DATA_DIR}/read_counts.npy",
+            "reference":   f"{DATA_DIR}/ref.csv",
+            "positions":   f"{DATA_DIR}/pos.csv",
+            "output_dir":  f"{DATA_DIR}/mutation_prob_matrices/n_26_variants",
+        },
+        "relaxed": {
+            "read_counts": f"{DATA_DIR}/read_counts_mtscite.npy",
+            "reference":   f"{DATA_DIR}/ref_mtscite.csv",
+            "positions":   f"{DATA_DIR}/pos_mtscite.csv",
+            "output_dir":  f"{DATA_DIR}/mutation_prob_matrices/relaxed_filters",
+        },
+    }
+    cfg = configs[VARIANT_SET]
+    print(f"Variant set: {VARIANT_SET}")
+    print(f"  read_counts: {cfg['read_counts']}")
+    print(f"  output_dir:  {cfg['output_dir']}")
+    return VARIANT_SET, cfg
 
 
 @app.cell
-def __(num_cells, num_mutations):
-    num_cells, num_mutations
-    return
+def __(cfg, np):
+    read_counts_array = np.load(cfg["read_counts"])
+    num_cells, num_mutations, num_states = read_counts_array.shape
+    print(f"Loaded: {num_cells} cells x {num_mutations} variants x {num_states} bases")
+    return num_cells, num_mutations, num_states, read_counts_array
 
 
 @app.cell
@@ -57,51 +80,32 @@ def __():
 
 
 @app.cell
-def __(mo):
-    mo.md(r"""## Reference""")
-    return
-
-
-@app.cell
-def __(pd):
-    reference = "results/data_analysis/maester/ref_mtscite.csv"
-
-    reference = pd.read_table(reference, delimiter= ",")
+def __(cfg, pd):
+    reference = pd.read_table(cfg["reference"], delimiter=",")
     reference_to_pass = pd.Series(reference["x"])
     return reference, reference_to_pass
 
 
 @app.cell
-def __(pd):
-    positions_df = pd.read_csv("results/data_analysis/maester/pos_mtscite.csv")
-    genomic_positions = positions_df["x"].values  # actual MT genome coordinates
+def __(cfg, np, pd):
+    positions_df = pd.read_csv(cfg["positions"])
+    genomic_positions = positions_df["x"].values.astype(int)
+    print(f"Positions: {len(genomic_positions)} (range {np.min(genomic_positions)}-{np.max(genomic_positions)})")
     return genomic_positions, positions_df
 
 
 @app.cell
-def __(genomic_positions):
-    genomic_positions
-    return
-
-
-@app.cell
-def __(genomic_positions, read_counts_array, reference_to_pass):
+def __():
     # --- Drop sites with unknown reference base (N) ---                                     
     # For MAESTER data this is a no-op because references are always A/C/G/T.
-    valid_ref_mask = reference_to_pass.isin(['A', 'C', 'G', 'T'])                            
-    n_dropped = int((~valid_ref_mask).sum())                                                 
-    if n_dropped > 0:                                                                        
-              print(f"Dropping {n_dropped} sites with unknown reference base (N)")                 
-    filtered_reference = reference_to_pass[valid_ref_mask].reset_index(drop=True)            
-    filtered_read_counts = read_counts_array[:, valid_ref_mask.values, :]                   
-    filtered_positions = [p for p, v in zip(genomic_positions, valid_ref_mask) if v]
-    return (
-        filtered_positions,
-        filtered_read_counts,
-        filtered_reference,
-        n_dropped,
-        valid_ref_mask,
-    )
+    #valid_ref_mask = reference_to_pass.isin(['A', 'C', 'G', 'T'])                            
+    #n_dropped = int((~valid_ref_mask).sum())                                                 
+    #if n_dropped > 0:                                                                        
+    #          print(f"Dropping {n_dropped} sites with unknown reference base (N)")                 
+    #filtered_reference = reference_to_pass[valid_ref_mask].reset_index(drop=True)            
+    #filtered_read_counts = read_counts_array[:, valid_ref_mask.values, :]                   
+    #filtered_positions = [p for p, v in zip(genomic_positions, valid_ref_mask) if v]
+    return
 
 
 @app.cell
@@ -124,11 +128,24 @@ def __(error_rates):
 
 
 @app.cell
-def __():
+def __(cfg):
     import os as _os
-    output_dir = "results/data_analysis/maester/mutation_prob_matrices/relaxed_filters/"
+    output_dir = cfg["output_dir"]
     _os.makedirs(output_dir, exist_ok=True)
     return (output_dir,)
+
+
+@app.cell
+def __(genomic_positions, num_cells, pd, read_counts_array):
+    # Build read count DataFrames once (identical across error rates)
+    read_count_list = []
+    for i in range(num_cells):
+            cell_df = pd.DataFrame(read_counts_array[i], columns=['Count_A', 'Count_C', 'Count_G', 'Count_T'])
+            cell_df['#CHR'] = 'chr1'
+            cell_df['POS'] = genomic_positions
+            read_count_list.append(cell_df)
+    print(f"Built {len(read_count_list)} cell DataFrames")
+    return cell_df, i, read_count_list
 
 
 @app.cell
@@ -137,46 +154,55 @@ def __(
     error_rates,
     filter_mutation_prob_matrix,
     genomic_positions,
-    mutation_positions,
-    num_cells,
     output_dir,
-    pd,
     prior_mut,
-    read_counts_array,
+    read_count_list,
     reference_to_pass,
 ):
-    for error_rate in error_rates:
-        print(f"Computing mutation probability matrix for error rate {error_rate:.9f}")
-        read_count_list = []
-        for i in range(num_cells):
-                cell_df = pd.DataFrame(read_counts_array[i], columns=['Count_A', 'Count_C', 'Count_G', 'Count_T'])
-                cell_df['#CHR'] = 'chr1'
-                cell_df['POS'] = mutation_positions
-                read_count_list.append(cell_df)
+    import time
 
-        mutation_prob_matrix = compute_mutation_prob_matrix(read_count_list, reference_to_pass, error_rate, prior_mutation_prob=prior_mut)
+    t0 = time.time()
+    logs = {}
+    for idx, error_rate in enumerate(error_rates):
+        t1 = time.time()
+        print(f"[{idx+1}/{len(error_rates)}] error rate {error_rate:.9f}")
+
+        mutation_prob_matrix = compute_mutation_prob_matrix(
+            read_count_list, reference_to_pass, error_rate, prior_mutation_prob=prior_mut
+        )
         mutation_prob_values = mutation_prob_matrix.iloc[:, 2:]
 
-        # Apply post-hoc filters (completeness, signal, proximity)
         filtered_values, filtered_positions, log = filter_mutation_prob_matrix(
             mutation_prob_values, genomic_positions, prior_mut
         )
-        print(f"  {log['n_input']} → {log['n_after_completeness']} (completeness)"
-              f" → {log['n_after_signal']} (signal)"
-              f" → {log['n_after_proximity']} (proximity)")
-        print(f"  NaN filled with prior: {log['n_nan_filled']}")
+        logs[error_rate] = log
 
         output_file = f"{output_dir}/{error_rate:.9f}.csv"
         filtered_values.to_csv(output_file, sep=',', index=False, header=False)
 
-    print(f"\nLast error rate ({error_rate:.9f}): {log['n_after_proximity']} variants x {num_cells} cells")
+        dt = time.time() - t1
+        print(f"  {log['n_input']} → {log['n_after_completeness']} (completeness)"
+              f" → {log['n_after_signal']} (signal)"
+              f" → {log['n_after_proximity']} (proximity)"
+              f"  [{dt:.1f}s]")
+
+    elapsed = time.time() - t0
+    print(f"\nDone: {len(error_rates)} error rates in {elapsed:.1f}s ({elapsed/len(error_rates):.1f}s avg)")
     return (
+        dt,
+        elapsed,
         error_rate,
         filtered_positions,
         filtered_values,
+        idx,
         log,
+        logs,
         mutation_prob_matrix,
+        mutation_prob_values,
         output_file,
+        t0,
+        t1,
+        time,
     )
 
 

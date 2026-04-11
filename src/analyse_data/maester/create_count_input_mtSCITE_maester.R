@@ -101,6 +101,10 @@ np$save("results/data_analysis/maester/read_counts.npy", out)
 write.csv(x=ref, file = "results/data_analysis/maester/ref.csv",
                    quote = F, row.names = F)
 
+# save genomic positions (needed for proximity filter)
+write.csv(x=as.numeric(voi$pos), file = "results/data_analysis/maester/pos.csv",
+                   quote = F, row.names = F)
+
 #------------------------------------------------------------------------------#
 # 7. Compute genome-wide per-cell VAF and recover informative variants
 #    (mirrors van Galen et al. MAESTER 2021, script 4.2)
@@ -307,16 +311,16 @@ if (n_extra > 0) {
 }
 
 # 7g. MT-SCITE SELECTION: relaxed filters for tree inference ------------------
-#     quality >= 30, mean_cov > 5:  data quality (applied above)
-#     n0 > 0.5 * n_all_cells:      exclude germline (applied in 7c pre-filter)
-#     n1 >= 2:                      minimal signal (replaces n50 >= 10)
-#     Blocklist:                    applied above
-cat("=== mt-SCITE selection: relaxed filters for tree inference ===\n")
+#     All data-quality filters already applied above:
+#       quality >= 30, mean_cov > 5, blocklist, exclude germline (n0 > 0.5)
+#     No additional signal threshold — let the probabilistic model + error rate
+#     learning decide which variants carry real signal (analogous to the YFV
+#     pipeline in compute_mutations_probabilities_YFV2001_and_run_mtSCITE.ipynb).
+cat("=== mt-SCITE selection: all quality-filtered variants for tree inference ===\n")
 
-voi_mtscite <- vars_filter.tib %>%
-  filter(n50 >= 2)
+voi_mtscite <- vars_filter.tib
 
-cat(sprintf("mt-SCITE variant set: %d variants (n50 >= 2, absent in >50%% of cells)\n",
+cat(sprintf("mt-SCITE variant set: %d variants (quality >= 30, mean_cov > 5, non-germline, non-blocklist)\n",
             nrow(voi_mtscite)))
 cat(sprintf("  (vs. %d variants from authors' strict filters)\n\n", nrow(voi_recovered)))
 
@@ -326,7 +330,7 @@ cat(sprintf("  Includes %d / %d of the authors' 26 variants\n", n_orig_in_mtscit
 cat(sprintf("  Additional variants: %d\n\n", nrow(voi_mtscite) - n_orig_in_mtscite))
 
 cat("mt-SCITE variant set:\n")
-print(as.data.frame(voi_mtscite %>% select(var, mean_af, mean_cov, quality, n1, n10, n50)))
+print(as.data.frame(voi_mtscite %>% select(var, mean_af, mean_cov, quality, n0, n1, n10, n50)))
 
 #------------------------------------------------------------------------------#
 # 8. Build positive cells tibble and save mt-SCITE variant set
@@ -415,6 +419,10 @@ np$save("results/data_analysis/maester/read_counts_mtscite.npy", out_mtscite)
 write.csv(x = mtscite_ref, file = "results/data_analysis/maester/ref_mtscite.csv",
           quote = FALSE, row.names = FALSE)
 
+write.csv(x = mtscite_pos, file = "results/data_analysis/maester/pos_mtscite.csv",
+          quote = FALSE, row.names = FALSE)
+
 cat(sprintf("Saved: read_counts_mtscite.npy (%d cells x %d variants x 4)\n",
             mtscite_n_cells, mtscite_n_variants))
 cat(sprintf("Saved: ref_mtscite.csv (%d reference alleles)\n", length(mtscite_ref)))
+cat(sprintf("Saved: pos_mtscite.csv (%d genomic positions)\n", length(mtscite_pos)))
