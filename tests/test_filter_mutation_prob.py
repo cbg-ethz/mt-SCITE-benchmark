@@ -180,6 +180,32 @@ def test_proximity_two_separate_clusters():
 
 
 # ---------------------------------------------------------------------------
+# Cap 1.0 -> 0.99999
+# ---------------------------------------------------------------------------
+
+def test_ones_capped_to_099999():
+    """Exact 1.0 values are replaced with 0.99999 to avoid log(0) in mt-SCITE."""
+    mat = np.array([[1.0, 0.95, 1.0, 0.8],
+                    [0.5, 1.0,  0.3, 0.2]])
+    df = pd.DataFrame(mat)
+    positions = np.array([100, 200])
+
+    filtered, _, log = filter_mutation_prob_matrix(
+        df, positions, 0.001,
+        min_cells_with_mutation=0, min_distance=0
+    )
+    assert log["n_ones_capped"] == 3
+    assert (filtered.values != 1.0).all(), "No exact 1.0 should remain"
+    # The capped values should be 0.99999
+    assert filtered.iloc[0, 0] == 0.99999
+    assert filtered.iloc[0, 2] == 0.99999
+    assert filtered.iloc[1, 1] == 0.99999
+    # Non-1.0 values unchanged
+    assert filtered.iloc[0, 1] == 0.95
+    assert filtered.iloc[1, 0] == 0.5
+
+
+# ---------------------------------------------------------------------------
 # Edge cases
 # ---------------------------------------------------------------------------
 
@@ -216,6 +242,7 @@ ALL_TESTS = [
     test_all_filters_integration,
     test_completeness_drops_high_nan_sites,
     test_nan_filled_with_prior,
+    test_ones_capped_to_099999,
     test_signal_filter_boundary,
     test_signal_filter_no_cell_above_threshold,
     test_proximity_pair_removed,

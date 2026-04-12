@@ -51,6 +51,10 @@ def filter_mutation_prob_matrix(mutation_prob_values, genomic_positions, prior_m
     n_nan_filled = int(mutation_prob_values.isna().sum().sum())
     mutation_prob_values = mutation_prob_values.fillna(prior_mut)
 
+    # Cap exact 1.0 to 0.99999 (avoids log(1-p) = -inf in mt-SCITE likelihood)
+    n_ones_capped = int((mutation_prob_values == 1.0).sum().sum())
+    mutation_prob_values = mutation_prob_values.replace(1.0, 0.99999)
+
     # --- Filter 2: require P(mutation) > threshold in >= min_cells cells ---
     n_cells_above = (mutation_prob_values.values > mutation_threshold).sum(axis=1)
     signal_mask = n_cells_above >= min_cells_with_mutation
@@ -79,6 +83,7 @@ def filter_mutation_prob_matrix(mutation_prob_values, genomic_positions, prior_m
         "n_input": n_input,
         "n_after_completeness": n_after_completeness,
         "n_nan_filled": n_nan_filled,
+        "n_ones_capped": n_ones_capped,
         "n_after_signal": n_after_signal,
         "n_after_proximity": n_after_proximity,
     }
