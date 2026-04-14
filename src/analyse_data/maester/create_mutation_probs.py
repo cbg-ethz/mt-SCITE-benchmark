@@ -41,7 +41,7 @@ def __():
     # === CONFIG: switch between variant sets ===
     # "26_variants" — authors' published 26 variants (validation)
     # "relaxed"     — all quality-filtered variants for mt-SCITE
-    VARIANT_SET = "26_variants"
+    VARIANT_SET = "relaxed"
 
     DATA_DIR = "results/data_analysis/maester"
     configs = {
@@ -62,7 +62,7 @@ def __():
     print(f"Variant set: {VARIANT_SET}")
     print(f"  read_counts: {cfg['read_counts']}")
     print(f"  output_dir:  {cfg['output_dir']}")
-    return VARIANT_SET, cfg
+    return DATA_DIR, VARIANT_SET, cfg, configs
 
 
 @app.cell
@@ -184,7 +184,7 @@ def __(
         print(f"  {log['n_input']} → {log['n_after_completeness']} (completeness)"
               f" → {log['n_after_signal']} (signal)"
               f" → {log['n_after_proximity']} (proximity)"
-              f"  [{dt:.1f}s]")
+              f"  [capped {log['n_ones_capped']} ones, {dt:.1f}s]") 
 
     elapsed = time.time() - t0
     print(f"\nDone: {len(error_rates)} error rates in {elapsed:.1f}s ({elapsed/len(error_rates):.1f}s avg)")

@@ -15,15 +15,18 @@ def __():
     from pathlib import Path
 
     sys.path.append("/Users/soseidel/Projects/mitochondria/mt-scite-benchmark/src")
+    sys.path.append("/Users/soseidel/Projects/mitochondria/mt-scite-benchmark/src/analyse_data/maester")
 
     from simulation.functions_mtscite import (
         compute_mutation_prob_per_cell,
         compute_mutation_prob_matrix,
     )
+    from functions import filter_mutation_prob_matrix
     return (
         Path,
         compute_mutation_prob_matrix,
         compute_mutation_prob_per_cell,
+        filter_mutation_prob_matrix,
         find_spec,
         mo,
         np,
@@ -43,7 +46,7 @@ def __(__file__):
 
 @app.cell
 def __():
-    n_var = 518
+    n_var = 2511
     return (n_var,)
 
 
@@ -81,10 +84,11 @@ def __(n_var, pd):
 
 
 @app.cell
-def __(num_mutations):
-    mutation_positions = range(num_mutations) #pd.read_table("results/data_analysis/redeem/bmmc_pos.csv")
-    #mutation_positions["x"]
-    return (mutation_positions,)
+def __(n_var, np, pd):
+    positions_df = pd.read_csv(f"results/data_analysis/redeem/bmmc_pos_{n_var}.csv")
+    genomic_positions = positions_df["x"].values.astype(int)
+    print(f"Positions: {len(genomic_positions)} (range {np.min(genomic_positions)}-{np.max(genomic_positions)})")
+    return genomic_positions, positions_df
 
 
 @app.cell
@@ -101,81 +105,89 @@ def __(error_rates):
 
 
 @app.cell
-def __(
-    compute_mutation_prob_matrix,
-    error_rates,
-    mutation_positions,
-    n_var,
-    num_cells,
-    pd,
-    prior_mut,
-    read_counts_array,
-    reference_to_pass,
-):
-    # --- Change 1: Drop sites with unknown reference base (N) ---
-    # Note: for ReDeeM data this is a no-op because references are extracted
-    # from variant names (e.g. "1234_A_C") which are always A/C/G/T.
-    valid_ref_mask = reference_to_pass.isin(['A', 'C', 'G', 'T'])
-    n_dropped = int((~valid_ref_mask).sum())
-    if n_dropped > 0:
-        print(f"Dropping {n_dropped} sites with unknown reference base (N)")
-    filtered_reference = reference_to_pass[valid_ref_mask].reset_index(drop=True)
-    filtered_read_counts = read_counts_array[:, valid_ref_mask.values, :]
-    filtered_positions = [p for p, v in zip(mutation_positions, valid_ref_mask) if v]
-
-    # Convert the 3D numpy array into a list of DataFrames
-    for error_rate in error_rates:
-        print(f"Computing mutation probability matrix for error rate {error_rate:.9f}")
-        output_file = f"results/data_analysis/redeem/mutation_prob_matrices/n_{n_var}_variants/{error_rate:.9f}.csv"
-        read_count_list = []
-        for i in range(num_cells):
-                # Create a DataFrame for each cell's read counts with required columns
-                cell_df = pd.DataFrame(filtered_read_counts[i], columns=['Count_A', 'Count_C', 'Count_G', 'Count_T'])
-                cell_df['#CHR'] = 'chr1'  # Placeholder chromosome identifier
-                cell_df['POS'] = filtered_positions
-                read_count_list.append(cell_df)
-
-        # Call the compute_mutation_prob_matrix function
-        mutation_prob_matrix = compute_mutation_prob_matrix(read_count_list, filtered_reference, error_rate, prior_mutation_prob=prior_mut)
-
-        # Drop the #CHR and POS columns, keeping only numerical values for mutation probabilities
-        mutation_prob_values = mutation_prob_matrix.iloc[:, 2:]  # Skip the first two columns (#CHR, POS)
-
-        # --- Change 2: Replace NaN (from zero-read cells) with the prior ---
-        # With no reads, the posterior P(mutation) equals the prior.
-        n_nan = int(mutation_prob_values.isna().sum().sum())
-        print(f"  NaN values filled with prior {prior_mut:.6f}: {n_nan}")
-        mutation_prob_values = mutation_prob_values.fillna(prior_mut)
-
-        # Verify output is clean
-        assert not mutation_prob_values.isna().any().any(), "Output matrix still contains NaN"
-        assert (mutation_prob_values.values >= 0).all(), "Output matrix contains negative values"
-
-        # Save the matrix to the output file without headers or index
-        mutation_prob_values.to_csv(output_file, sep=',', index=False, header=False)
-
-    print(f"\nSummary: dropped {n_dropped} sites (unknown ref), output has {len(filtered_positions)} sites x {num_cells} cells")
-    return (
-        cell_df,
-        error_rate,
-        filtered_positions,
-        filtered_read_counts,
-        filtered_reference,
-        i,
-        mutation_prob_matrix,
-        mutation_prob_values,
-        n_dropped,
-        n_nan,
-        output_file,
-        read_count_list,
-        valid_ref_mask,
-    )
+def __(n_var):
+    import os as _os
+    output_dir = f"results/data_analysis/redeem/mutation_prob_matrices/n_{n_var}_variants"
+    _os.makedirs(output_dir, exist_ok=True)
+    return (output_dir,)
 
 
 @app.cell
-def __(n_nan):
-    n_nan
+def __(genomic_positions, num_cells, pd, read_counts_array):
+    # Build read count DataFrames once (identical across error rates)
+    read_count_list = []
+    for i in range(num_cells):
+            cell_df = pd.DataFrame(read_counts_array[i], columns=['Count_A', 'Count_C', 'Count_G', 'Count_T'])
+            cell_df['#CHR'] = 'chr1'
+            cell_df['POS'] = genomic_positions
+            read_count_list.append(cell_df)
+    print(f"Built {len(read_count_list)} cell DataFrames")
+    return cell_df, i, read_count_list
+
+
+@app.cell
+def __(read_count_list):
+    read_count_list[1]
     return
+
+
+@app.cell
+def __(
+    compute_mutation_prob_matrix,
+    error_rates,
+    filter_mutation_prob_matrix,
+    genomic_positions,
+    output_dir,
+    prior_mut,
+    read_count_list,
+    reference_to_pass,
+):
+    import time
+
+    t0 = time.time()
+    logs = {}
+    for idx, error_rate in enumerate(error_rates):
+        t1 = time.time()
+        print(f"[{idx+1}/{len(error_rates)}] error rate {error_rate:.9f}")
+
+        mutation_prob_matrix = compute_mutation_prob_matrix(
+            read_count_list, reference_to_pass, error_rate, prior_mutation_prob=prior_mut
+        )
+        mutation_prob_values = mutation_prob_matrix.iloc[:, 2:]
+
+        # Apply post-hoc filters (completeness, signal, proximity)
+        filtered_values, filtered_positions, log = filter_mutation_prob_matrix(
+            mutation_prob_values, genomic_positions, prior_mut
+        )
+        logs[error_rate] = log
+
+        output_file = f"{output_dir}/{error_rate:.9f}.csv"
+        filtered_values.to_csv(output_file, sep=',', index=False, header=False)
+
+        dt = time.time() - t1
+        print(f"  {log['n_input']} → {log['n_after_completeness']} (completeness)"                   
+            f" → {log['n_after_signal']} (signal)"                                                 
+            f" → {log['n_after_proximity']} (proximity)"                                           
+            f"  [capped {log['n_ones_capped']} ones, {dt:.1f}s]")   
+
+    elapsed = time.time() - t0
+    print(f"\nDone: {len(error_rates)} error rates in {elapsed:.1f}s ({elapsed/len(error_rates):.1f}s avg)")
+    return (
+        dt,
+        elapsed,
+        error_rate,
+        filtered_positions,
+        filtered_values,
+        idx,
+        log,
+        logs,
+        mutation_prob_matrix,
+        mutation_prob_values,
+        output_file,
+        t0,
+        t1,
+        time,
+    )
 
 
 @app.cell
