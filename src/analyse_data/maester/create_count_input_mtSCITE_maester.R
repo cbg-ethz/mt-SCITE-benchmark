@@ -66,8 +66,9 @@ variant_labels = voi$variant_label
 cells = read.csv("data/data_miller_maester_2022/4.4_positive_cells.txt", sep = "\t")
 cells
 
-n_cells = nrow(cells)
-cell_labels = cells$cell
+cell_labels = unique(cells$cell)
+n_cells = length(unique(cell_labels))
+
 #------------------------------------------------------------------------------#
 # 5. Get Variant allele freqs
 #------------------------------------------------------------------------------#
@@ -96,6 +97,11 @@ for (cell in cells$cell){
 # save read counts
 np <- import("numpy")
 np$save("results/data_analysis/maester/read_counts.npy", out)
+
+# save cell names (row order matches read_counts.npy dimension 0)
+write.csv(x = data.frame(cell = cell_labels),
+          file = "results/data_analysis/maester/cell_names.csv",
+          quote = FALSE, row.names = FALSE)
 
 # save reference alleles
 write.csv(x=ref, file = "results/data_analysis/maester/ref.csv",
@@ -415,6 +421,10 @@ for (k in seq_along(mtscite_vars)) {
 
 # 8e. Save -------------------------------------------------------------------
 np$save("results/data_analysis/maester/read_counts_mtscite.npy", out_mtscite)
+
+write.csv(x = data.frame(cell = unique_cells_mtscite),
+          file = "results/data_analysis/maester/cell_names_mtscite.csv",
+          quote = FALSE, row.names = FALSE)
 
 write.csv(x = mtscite_ref, file = "results/data_analysis/maester/ref_mtscite.csv",
           quote = FALSE, row.names = FALSE)
