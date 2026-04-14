@@ -101,6 +101,9 @@ The `software/` directory (not tracked in git) contains compiled binaries for mt
 - **Mutation probability matrices:** Text files consumed by mt-SCITE.
 - **Trees:** GML (ground truth), Newick (SCITE/mt-SCITE output), edge lists (Merlin output), GraphViz .gv (learned trees).
 
+## Notebook / tooling gotchas
+- **Marimo cell ordering.** Marimo runs cells in topological order of their declared inputs/outputs, not source order. `marimo export script` uses the same ordering. If cell B mutates an object produced by cell A and cell C consumes the mutated state, cell C must take the *output of B* as an input — otherwise export reorders it ahead of B. When mutating in place (e.g., styling a networkx graph), re-export the mutated handle under a fresh name (e.g. `styled_tree = tree`) and have downstream cells depend on the new name.
+
 ## Environment
 - Python 3.12, conda environment defined in `workflow/environment.yml` (env name: `merlin-env`).
 - Key Python dependencies: numpy, scipy, pandas, networkx, matplotlib, seaborn, marimo.
