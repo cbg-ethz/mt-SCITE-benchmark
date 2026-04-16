@@ -40,8 +40,9 @@ def __():
 def __():
     # === CONFIG: switch between variant sets ===
     # "26_variants" — authors' published 26 variants (validation)
-    # "relaxed"     — all quality-filtered variants for mt-SCITE
-    VARIANT_SET = "relaxed"
+    # "relaxed"     — all quality-filtered variants for mt-SCITE (50% germline)
+    # "strict"      — strict germline (90%) + clone size (n10 >= 5) for mt-SCITE
+    VARIANT_SET = "strict"
 
     DATA_DIR = "results/data_analysis/maester"
     configs = {
@@ -56,6 +57,12 @@ def __():
             "reference":   f"{DATA_DIR}/ref_mtscite.csv",
             "positions":   f"{DATA_DIR}/pos_mtscite.csv",
             "output_dir":  f"{DATA_DIR}/mutation_prob_matrices/relaxed_filters",
+        },
+        "strict": {
+            "read_counts": f"{DATA_DIR}/read_counts_mtscite_2.npy",
+            "reference":   f"{DATA_DIR}/ref_mtscite_2.csv",
+            "positions":   f"{DATA_DIR}/pos_mtscite_2.csv",
+            "output_dir":  f"{DATA_DIR}/mutation_prob_matrices/strict_filters",
         },
     }
     cfg = configs[VARIANT_SET]
@@ -178,7 +185,7 @@ def __(
         logs[error_rate] = log
 
         output_file = f"{output_dir}/{error_rate:.9f}.csv"
-        filtered_values.to_csv(output_file, sep=',', index=False, header=False)
+        filtered_values.to_csv(output_file, sep=' ', index=False, header=False)
 
         dt = time.time() - t1
         print(f"  {log['n_input']} → {log['n_after_completeness']} (completeness)"

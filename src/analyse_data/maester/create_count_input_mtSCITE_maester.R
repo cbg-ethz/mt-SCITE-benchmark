@@ -436,3 +436,76 @@ cat(sprintf("Saved: read_counts_mtscite.npy (%d cells x %d variants x 4)\n",
             mtscite_n_cells, mtscite_n_variants))
 cat(sprintf("Saved: ref_mtscite.csv (%d reference alleles)\n", length(mtscite_ref)))
 cat(sprintf("Saved: pos_mtscite.csv (%d genomic positions)\n", length(mtscite_pos)))
+
+#------------------------------------------------------------------------------#
+# 9. Build and save mt-SCITE variant set 2 (strict 90% germline filter)
+#    Same quality/blocklist filters as set 1, but requires absence in >90%
+#    of cells (n0 > 0.9 * n_all_cells) — excludes low-frequency germline.
+#    No signal threshold — let the probabilistic model decide.
+#------------------------------------------------------------------------------#
+cat("\n=== mt-SCITE selection 2: strict germline filter (90%) ===\n")
+
+voi_mtscite_2 <- vars_strict.tib %>%   # already filtered at n0 > 0.9 * n_all_cells
+  filter(n10 >= 5)
+
+cat(sprintf("mt-SCITE set 2: %d variants (quality >= 30, mean_cov > 5, n0 > 0.9, n10 >= 5, non-blocklist)\n",
+            nrow(voi_mtscite_2)))
+cat(sprintf("  (vs. %d in relaxed set 1, %d in authors' 26)\n\n",
+            nrow(voi_mtscite), nrow(voi_recovered)))
+
+# Parse variant info
+mtscite2_vars <- voi_mtscite_2$var
+mtscite2_pos  <- as.numeric(sub("_.*", "", mtscite2_vars))
+mtscite2_ref  <- sub(">.*", "", sub("^[0-9]+_", "", mtscite2_vars))
+mtscite2_n_variants <- length(mtscite2_vars)
+
+# Positive cells (VAF > 1%)
+positive_cells2.ls <- list()
+for (v in mtscite2_vars) {
+  pos <- as.numeric(sub("_.*", "", v))
+  alt <- sub(".*>", "", v)
+  vaf_vec <- count_mats[[alt]][pos, ] / total_mat[pos, ] * 100
+  vaf_vec[is.nan(vaf_vec)] <- 0
+  positive_cells2.ls[[v]] <- names(vaf_vec)[vaf_vec > 1]
+}
+
+positive_cells_mtscite2.tib <- as_tibble(
+  bind_rows(lapply(positive_cells2.ls, function(x) data.frame(cell = x)),
+            .id = "variant")[, 2:1]
+) %>%
+  mutate(variant = factor(variant, levels = mtscite2_vars))
+
+# Build 3D read count array
+unique_cells_mtscite2 <- unique(positive_cells_mtscite2.tib$cell)
+mtscite2_n_cells <- length(unique_cells_mtscite2)
+
+out_mtscite_2 <- array(0L, dim = c(mtscite2_n_cells, mtscite2_n_variants, 4),
+                       dimnames = list(unique_cells_mtscite2, mtscite2_vars,
+                                       c("A", "C", "G", "T")))
+
+for (k in seq_along(mtscite2_vars)) {
+  pos <- mtscite2_pos[k]
+  out_mtscite_2[, k, 1] <- as.integer(A_mat[pos, unique_cells_mtscite2])
+  out_mtscite_2[, k, 2] <- as.integer(C_mat[pos, unique_cells_mtscite2])
+  out_mtscite_2[, k, 3] <- as.integer(G_mat[pos, unique_cells_mtscite2])
+  out_mtscite_2[, k, 4] <- as.integer(T_mat[pos, unique_cells_mtscite2])
+}
+
+# Save
+np$save("results/data_analysis/maester/read_counts_mtscite_2.npy", out_mtscite_2)
+
+write.csv(x = data.frame(cell = unique_cells_mtscite2),
+          file = "results/data_analysis/maester/cell_names_mtscite_2.csv",
+          quote = FALSE, row.names = FALSE)
+
+write.csv(x = mtscite2_ref, file = "results/data_analysis/maester/ref_mtscite_2.csv",
+          quote = FALSE, row.names = FALSE)
+
+write.csv(x = mtscite2_pos, file = "results/data_analysis/maester/pos_mtscite_2.csv",
+          quote = FALSE, row.names = FALSE)
+
+cat(sprintf("Saved: read_counts_mtscite_2.npy (%d cells x %d variants x 4)\n",
+            mtscite2_n_cells, mtscite2_n_variants))
+cat(sprintf("Saved: ref_mtscite_2.csv (%d reference alleles)\n", length(mtscite2_ref)))
+cat(sprintf("Saved: pos_mtscite_2.csv (%d genomic positions)\n", length(mtscite2_pos)))
+
