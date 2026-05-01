@@ -455,7 +455,36 @@ def __():
     import re
 
     import matplotlib.pyplot as plt
-    return glob, plt, re
+    import seaborn as sns
+    return glob, plt, re, sns
+
+
+@app.cell
+def __(plt, sns):
+    # Shared styling, matches plot_error_rates.py so purity/likelihood
+    # panels can be laid out side-by-side with consistent fonts and spines.
+    sns.set_style("white")
+    sns.set_context("notebook")
+
+    def plot_style(figsize=(12, 6), labelsize=20, titlesize=24,
+                   ticklabelsize=14, **kwargs):
+        basic_style = {
+            "figure.figsize":    figsize,
+            "axes.labelsize":    labelsize,
+            "axes.titlesize":    titlesize,
+            "xtick.labelsize":   ticklabelsize,
+            "ytick.labelsize":   ticklabelsize,
+            "axes.spines.top":   True,
+            "axes.spines.right": True,
+            "axes.spines.left":  True,
+            "axes.grid":         False,
+            "axes.grid.axis":    "y",
+        }
+        basic_style.update(kwargs)
+        return plt.rc_context(rc=basic_style)
+
+    blue = sns.xkcd_rgb["ocean blue"]
+    return blue, plot_style
 
 
 @app.cell
@@ -529,39 +558,55 @@ def __(compute_tree_purity, pd, per_er_paths, per_er_rates):
 
 
 @app.cell
-def __(VARIANT_SET, learned_er, os, plt, purity_by_er):
-    fig, ax = plt.subplots(figsize=(4.4, 2.5))
-
+def __(VARIANT_SET, learned_er, os, plot_style, plt, purity_by_er):
     er_order = purity_by_er["error_rate"].tolist()
     positions = list(range(len(er_order)))
 
-    ax.plot(positions, purity_by_er["tree_purity"].values,
-            color="black", linewidth=1.5, marker="o", markersize=3)
-
     # Learned error rate as red dashed vertical line. Interpolate its
-    # position on the categorical x-axis.
+    # position on the categorical x-axis if it's not exactly in the grid.
     if learned_er in er_order:
         learned_pos = er_order.index(learned_er)
     else:
         import bisect
         learned_pos = bisect.bisect_left(er_order, learned_er) - 0.5
-    ax.axvline(learned_pos, color="red", linestyle="dashed", linewidth=1.5,
-               label="Learned error rate")
 
-    ax.set_xticks(positions)
-    ax.set_xticklabels([f"{er:.5f}".rstrip("0").rstrip(".") for er in er_order],
-                       rotation=90)
-    ax.set_xlabel("Error rate")
-    ax.set_ylabel("Purity")
-    ax.set_ylim(0.0, 1.0)
-    ax.legend(loc="lower left", frameon=False, fontsize=8)
+    with plot_style(figsize=(3.8, 2.3), ticklabelsize=12, labelsize=12):
+        fig, ax = plt.subplots(figsize=(3.8, 2.3))
 
-    fig_path = f"results/data_analysis/maester/figures/{VARIANT_SET}/purity_vs_error_rate.png"
-    os.makedirs(os.path.dirname(fig_path), exist_ok=True)
-    fig.savefig(fig_path, bbox_inches="tight", dpi=300)
-    print(f"Saved: {fig_path}")
-    plt.show()
-    return ax, bisect, er_order, fig, fig_path, learned_pos, positions
+        ax.plot(positions, purity_by_er["tree_purity"].values,
+                color="black", linewidth=1.5, marker="o", markersize=3)
+        ax.axvline(learned_pos, color="red", linestyle="dashed",
+                   linewidth=1.5, label="Learned error rate")
+
+        ax.set_xticks(positions)
+        ax.set_xticklabels(
+            [f"{er:.5f}".rstrip("0").rstrip(".") for er in er_order],
+            rotation=90,
+        )
+        ax.xaxis.set_tick_params(pad=-4)
+        ax.set_xlabel("Error rate")
+        ax.set_ylabel("Purity")
+        ax.set_ylim(0.0, 1.0)
+        ax.grid(axis="both")
+        ax.legend(loc="lower left", frameon=False)
+
+        fig_path = f"results/data_analysis/maester/figures/{VARIANT_SET}/purity_vs_error_rate.png"
+        svg_path = f"results/data_analysis/maester/figures/{VARIANT_SET}/purity_vs_error_rate.svg"
+        os.makedirs(os.path.dirname(fig_path), exist_ok=True)
+        fig.savefig(fig_path, bbox_inches="tight", dpi=300)
+        fig.savefig(svg_path, bbox_inches="tight")
+        print(f"Saved: {fig_path}")
+        plt.show()
+    return (
+        ax,
+        bisect,
+        er_order,
+        fig,
+        fig_path,
+        learned_pos,
+        positions,
+        svg_path,
+    )
 
 
 @app.cell

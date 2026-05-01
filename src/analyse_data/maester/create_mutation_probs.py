@@ -215,6 +215,43 @@ def __(
 
 @app.cell
 def __():
+    import seaborn as sns
+    import matplotlib.pyplot as plt
+    # Generate 13 distinct colors
+    palette = sns.color_palette("husl", 14)
+
+    # Display the palette
+    sns.palplot(palette)
+    plt.show()
+    return palette, plt, sns
+
+
+@app.cell
+def __(plt, sns):
+    colors = sns.color_palette("tab10", 10)
+    sns.palplot(colors)
+    plt.show()
+    return (colors,)
+
+
+@app.cell
+def __(plt, sns):
+    colors_ = sns.color_palette("Set3", 11)
+    sns.palplot(colors_)
+    plt.show()
+    return (colors_,)
+
+
+@app.cell
+def __(plt, sns):
+    colors_l = sns.color_palette("Paired", 20)[1, 9:10]
+    sns.palplot(colors_l)
+    plt.show()
+    return (colors_l,)
+
+
+@app.cell
+def __():
     return
 
 
