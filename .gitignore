@@ -2,3 +2,19 @@
 *__pycache__/
 *.Rhistory
 *.Rdata
+
+# OS detritus
+.DS_Store
+
+# RStudio
+.Rproj.user/
+*.Rproj
+
+# Claude Code session state
+.claude/
+
+# Snakemake local state
+.snakemake/
+
+# Solver logs
+gurobi.log
