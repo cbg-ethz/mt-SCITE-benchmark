@@ -118,6 +118,115 @@ def __(Phylo, np, nx):
 
 
 @app.cell
+def __(np, nx):
+    def parse_scite_attachment_gv(path):
+        """Parse a SCITE/mt-SCITE `.gv` file produced with the `-a` flag.
+
+        The file lists mutation-tree edges (`int -> int`) followed by
+        cell-attachment edges (`int -> s<idx>`, with `<idx>` 0-based).
+        Returns:
+            tree:        nx.DiGraph over the mutation nodes.
+            attachments: np.ndarray of length n_cells, where
+                         `attachments[i]` is the integer mutation-node ID
+                         to which cell `s<i>` is attached.
+        """
+        tree = nx.DiGraph()
+        cell_to_node = {}
+        with open(path) as fh:
+            for raw in fh:
+                line = raw.strip().rstrip(";")
+                if "->" not in line:
+                    continue
+                src, _, tgt = line.partition("->")
+                src, tgt = src.strip(), tgt.strip()
+                if tgt.startswith("s"):
+                    cell_to_node[int(tgt[1:])] = int(src)
+                else:
+                    tree.add_edge(int(src), int(tgt))
+        n_cells = max(cell_to_node) + 1 if cell_to_node else 0
+        attachments = np.array(
+            [cell_to_node[i] for i in range(n_cells)], dtype=int
+        )
+        return tree, attachments
+    return (parse_scite_attachment_gv,)
+
+
+@app.cell
+def __(mo):
+    mo.md(
+        r"""
+        ## Verify `.gv` parser on a learned mt-SCITE tree
+
+        Loads one `best_learned_tree_5_<seed>_map0.gv`, draws the mutation
+        tree as the backbone (deeppink nodes), and overlays each cell as a
+        light-grey leaf attached to its inferred mutation node. The
+        attachment count per mutation node should match the second section
+        of the raw `.gv` file.
+        """
+    )
+    return
+
+
+@app.cell
+def __(inference_cell_dir, nx, parse_scite_attachment_gv):
+    import matplotlib.pyplot as plt
+    from collections import Counter
+
+    _verify_condition = "10_120_0.005_500_100_0.1"
+    _verify_seed = 1
+    _verify_path = (
+        inference_cell_dir
+        / _verify_condition
+        / f"best_learned_tree_5_{_verify_seed}_map0.gv"
+    )
+    _tree, _attachments = parse_scite_attachment_gv(_verify_path)
+
+    # Build a combined graph for drawing: mutation tree + cell attachment edges.
+    _combined = nx.DiGraph()
+    _combined.add_edges_from(_tree.edges())
+    for _i, _node in enumerate(_attachments):
+        _combined.add_edge(int(_node), f"s{_i}")
+
+    _mutation_nodes = list(_tree.nodes())
+    _cell_nodes = [n for n in _combined.nodes() if isinstance(n, str)]
+
+    try:
+        _pos = nx.nx_agraph.graphviz_layout(_combined, prog="dot")
+    except (ImportError, ModuleNotFoundError):
+        _pos = nx.spring_layout(_combined, seed=0)
+
+    _attach_counts = Counter(int(a) for a in _attachments)
+    print(
+        f"{_verify_path.name}: {_tree.number_of_nodes()} mutation nodes, "
+        f"{_tree.number_of_edges()} tree edges, "
+        f"{len(_attachments)} cells attached."
+    )
+    print("attachments per mutation node:", dict(sorted(_attach_counts.items())))
+
+    _fig, _ax = plt.subplots(figsize=(10, 8))
+    nx.draw_networkx_edges(_combined, _pos, ax=_ax, arrows=False, alpha=0.5)
+    nx.draw_networkx_nodes(
+        _combined, _pos, nodelist=_mutation_nodes,
+        node_color="#8b1c52", node_size=600, ax=_ax,
+    )
+    nx.draw_networkx_nodes(
+        _combined, _pos, nodelist=_cell_nodes,
+        node_color="#d9d9d9", node_size=80, ax=_ax,
+    )
+    nx.draw_networkx_labels(
+        _combined, _pos, labels={n: str(n) for n in _mutation_nodes},
+        font_color="white", font_size=10, ax=_ax,
+    )
+    _ax.set_title(
+        f"{_verify_condition}, seed {_verify_seed}: learned mt-SCITE tree "
+        f"with {len(_attachments)} cell attachments"
+    )
+    _ax.axis("off")
+    _fig
+    return Counter, plt
+
+
+@app.cell
 def __(mo):
     mo.md(
         r"""
@@ -134,23 +243,54 @@ def __(mo):
 @app.cell
 def __(
     cell_cell_distance_from_cell_tree,
+    cell_cell_distance_from_mutation_tree,
     inference_cell_dir,
     parse_cell_tree_newick,
+    parse_scite_attachment_gv,
 ):
     def load_upgma_distance(condition, seed, num_cells):
         path = inference_cell_dir / condition / f"upgma_{seed}.newick"
         graph = parse_cell_tree_newick(path)
         return cell_cell_distance_from_cell_tree(graph, num_cells)
 
+    def _load_mutation_tree_distance(path):
+        tree, attachments = parse_scite_attachment_gv(path)
+        return cell_cell_distance_from_mutation_tree(tree, attachments).astype(float)
+
+    def make_scite_loader(inf_error_rate):
+        def loader(condition, seed, num_cells):
+            path = (
+                inference_cell_dir
+                / condition
+                / f"scite_{inf_error_rate}_{seed}_ml0.gv"
+            )
+            return _load_mutation_tree_distance(path)
+        return loader
+
+    def load_mtscite_learned_distance(condition, seed, num_cells):
+        path = (
+            inference_cell_dir
+            / condition
+            / f"best_learned_tree_5_{seed}_map0.gv"
+        )
+        return _load_mutation_tree_distance(path)
+
     # Loader signature: (condition: str, seed: int, num_cells: int) -> np.ndarray (num_cells x num_cells)
     METHODS = {
-        "UPGMA": load_upgma_distance,
+        "UPGMA":            load_upgma_distance,
+        "SCITE@0.0005":     make_scite_loader("0.0005"),
+        "SCITE@0.005":      make_scite_loader("0.005"),
+        "SCITE@0.05":       make_scite_loader("0.05"),
+        "mt-SCITE@Learned": load_mtscite_learned_distance,
         # "NJ":       load_nj_distance,        # cell-tree, same shape as UPGMA
-        # "SCITE":    load_scite_distance,     # mutation-tree; needs -a attachments + cell_cell_distance_from_mutation_tree
-        # "mt-SCITE": load_mtscite_distance,
         # "Merlin":   load_merlin_distance,    # clone-tree; reuse Amatrix.csv for cell -> clone
     }
-    return METHODS, load_upgma_distance
+    return (
+        METHODS,
+        load_mtscite_learned_distance,
+        load_upgma_distance,
+        make_scite_loader,
+    )
 
 
 @app.cell
@@ -184,8 +324,20 @@ def __(METHODS, load_true_distance, np, pd):
     seeds = list(range(1, 11))
     true_error_rates = [0.0005, 0.005, 0.05]
 
+    def _split_method_key(key):
+        """Split a METHODS dict key into (Method label, Error_Rate label).
+
+        Distance-tree methods like UPGMA / NJ / Merlin take no inferred
+        error rate; they share the `"None"` legend slot (grey).
+        """
+        if "@" in key:
+            method, rate = key.split("@", 1)
+            return method, rate
+        return key, "None"
+
     iu = np.triu_indices(num_cells, k=1)
     rows = []
+    skipped = []
     for true_err in true_error_rates:
         condition = (
             f"{num_mutations}_{concentration}_{true_err}_{num_reads}_"
@@ -193,20 +345,43 @@ def __(METHODS, load_true_distance, np, pd):
         )
         for method_name, loader in METHODS.items():
             mse_per_seed = []
+            seeds_used = []
             for seed in seeds:
-                D_true = load_true_distance(condition, seed)
-                D_inferred = loader(condition, seed, num_cells)
+                try:
+                    D_true = load_true_distance(condition, seed)
+                    D_inferred = loader(condition, seed, num_cells)
+                except FileNotFoundError as exc:
+                    skipped.append((method_name, true_err, seed, str(exc)))
+                    continue
                 diff = D_true.astype(float)[iu] - D_inferred.astype(float)[iu]
                 mse_per_seed.append(float(np.mean(diff ** 2)))
+                seeds_used.append(seed)
+            if not mse_per_seed:
+                continue
+            method_label, error_rate_label = _split_method_key(method_name)
             rows.append(
                 {
-                    "Method": method_name,
+                    "Method": method_label,
+                    "Error_Rate": error_rate_label,
                     "True_Error_Rate": true_err,
                     "MSE_mean": float(np.mean(mse_per_seed)),
                     "MSE_std": float(np.std(mse_per_seed)),
+                    "n_seeds": len(mse_per_seed),
                 }
             )
     mse_df = pd.DataFrame(rows)
+    method_order = ["UPGMA", "SCITE", "mt-SCITE"]
+    error_rate_order = ["0.0005", "0.005", "0.05", "Learned", "None"]
+    mse_df["Method"] = pd.Categorical(
+        mse_df["Method"], categories=method_order, ordered=True
+    )
+    mse_df["Error_Rate"] = pd.Categorical(
+        mse_df["Error_Rate"], categories=error_rate_order, ordered=True
+    )
+    if skipped:
+        print(f"Skipped {len(skipped)} (method, err, seed) combos due to missing files; first 5:")
+        for entry in skipped[:5]:
+            print(" ", entry)
     print(mse_df)
     return (
         D_inferred,
@@ -214,10 +389,15 @@ def __(METHODS, load_true_distance, np, pd):
         concentration,
         condition,
         diff,
+        entry,
+        error_rate_label,
+        error_rate_order,
         initial_mutation_freq,
         iu,
         loader,
+        method_label,
         method_name,
+        method_order,
         mse_df,
         mse_per_seed,
         num_cells,
@@ -226,6 +406,8 @@ def __(METHODS, load_true_distance, np, pd):
         rows,
         seed,
         seeds,
+        seeds_used,
+        skipped,
         true_err,
         true_error_rates,
     )
@@ -253,24 +435,45 @@ def __(
         geom_errorbar,
         ggplot,
         labs,
+        position_dodge,
+        scale_fill_manual,
         theme,
         theme_bw,
     )
 
+    fill_palette = {
+        "0.0005":  "#a9cdeb",
+        "0.005":   "#7b99c2",
+        "0.05":    "#3e597f",
+        "Learned": "#4c804c",
+        "None":    "#7f7f7f",
+    }
+
     plot = (
-        ggplot(mse_df, aes(x="Method", y="MSE_mean", fill="Method"))
-        + geom_bar(stat="identity", width=0.6)
+        ggplot(
+            mse_df,
+            aes(
+                x="Method",
+                y="MSE_mean",
+                fill="factor(Error_Rate)",
+                group="factor(Error_Rate)",
+            ),
+        )
+        + geom_bar(stat="identity", width=0.7, position=position_dodge(0.7))
         + geom_errorbar(
             aes(
                 ymin="MSE_mean - 0.5 * MSE_std",
                 ymax="MSE_mean + 0.5 * MSE_std",
             ),
             width=0.2,
+            position=position_dodge(0.7),
         )
         + facet_wrap("~True_Error_Rate")
+        + scale_fill_manual(values=fill_palette)
         + labs(
             x="Method",
-            y="MSE(D_true, D_inferred)",
+            y="Cell-cell distance MSE",
+            fill="Fixed Error rates",
             title=(
                 f"{num_mutations} mutations, {num_cells} cells, "
                 f"init freq {initial_mutation_freq}"
@@ -290,13 +493,14 @@ def __(
         out_dir
         / f"cellcell_mse_{num_mutations}mut_{num_cells}cells_{initial_mutation_freq}"
     )
-    plot.save(str(out_stem.with_suffix(".pdf")), width=12, height=6, dpi=300)
-    plot.save(str(out_stem.with_suffix(".svg")), width=12, height=6, dpi=300)
+    plot.save(f"{out_stem}.pdf", width=12, height=6, dpi=300)
+    plot.save(f"{out_stem}.svg", width=12, height=6, dpi=300)
     plot
     return (
         aes,
         element_text,
         facet_wrap,
+        fill_palette,
         geom_bar,
         geom_errorbar,
         ggplot,
@@ -304,6 +508,8 @@ def __(
         out_dir,
         out_stem,
         plot,
+        position_dodge,
+        scale_fill_manual,
         theme,
         theme_bw,
     )
