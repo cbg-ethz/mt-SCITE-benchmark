@@ -125,6 +125,48 @@ rule all:
             num_cells=config['num_cells'],
             seed=config['seeds'],
             initial_mutation_freq=config['initial_mutation_freqs']
+        ),
+        expand(
+            "../results/inference_output_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/nj_{seed}.newick",
+            num_mutations=config['num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['num_reads'],
+            num_cells=config['num_cells'],
+            seed=config['seeds'],
+            initial_mutation_freq=config['initial_mutation_freqs']
+        ),
+        expand(
+            "../results/inference_output_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+            num_mutations=config['num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['num_reads'],
+            num_cells=config['num_cells'],
+            inf_error_rate=config['inf_error_rates'],
+            seed=config['seeds'],
+            initial_mutation_freq=config['initial_mutation_freqs']
+        ),
+        expand(
+            "../results/inference_output_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/mt_scite_mutation_prob_{inf_error_rate}_{seed}_map0.gv",
+            num_mutations=config['num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['num_reads'],
+            num_cells=config['num_cells'],
+            inf_error_rate=config['inf_error_rates'],
+            seed=config['seeds'],
+            initial_mutation_freq=config['initial_mutation_freqs']
+        ),
+        expand(
+            "../results/inference_output_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/best_learned_tree_5_{seed}_map0.gv",
+            num_mutations=config['num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['num_reads'],
+            num_cells=config['num_cells'],
+            seed=config['seeds'],
+            initial_mutation_freq=config['initial_mutation_freqs']
         )
 
 
@@ -136,3 +178,7 @@ include: 'rules/run_scite.smk'
 include: 'rules/run_merlin.smk'
 include: 'rules/run_mt-scite.smk'
 include: 'rules/run_upgma.smk'
+include: 'rules/run_nj.smk'
+include: 'rules/run_scite_cell.smk'
+include: 'rules/run_mt-scite_cell.smk'
+include: 'rules/run_learned_mt-scite_cell.smk'
