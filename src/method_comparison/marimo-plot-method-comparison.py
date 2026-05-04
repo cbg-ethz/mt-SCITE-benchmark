@@ -54,7 +54,7 @@ def __(mo):
 @app.cell
 def __(nx, os, plt):
     path_to_truth = "../../results/simulated_data/"
-    example_condition = "10_120_0.0005_500_500_0.01"
+    example_condition = "10_120_0.0005_500_100_0.01"
     path_to_condition = os.path.join(path_to_truth, example_condition)
     true_tree_file = os.path.join(path_to_truth, example_condition, "tree_1.gml")
     true_tree = nx.read_gml(true_tree_file)
@@ -544,7 +544,7 @@ def __(load_trees, os):
 
         mtscite_path_template_2 = os.path.join(path_to_condition, f"mt_scite_mutation_prob_{inferred_error_rates[2]}_[seed]_map0.newick")
 
-        mtscite_path_template_3 = os.path.join(path_to_condition, f"seed_[seed]", f"best_learned_tree_1.newick")
+        mtscite_path_template_3 = os.path.join(path_to_condition, f"seed_[seed]", f"best_learned_tree_5.newick")
 
         merlin_path_template = os.path.join(path_to_condition, "merlin_[seed]_clone_tree_edge_list.txt")
 
@@ -577,7 +577,7 @@ def __(compute_average_distances, get_inferred_trees, get_true_trees, pd):
 
     for true_error_rate in true_error_rates:
 
-        condition = f"10_120_{true_error_rate}_500_500_0.1"
+        condition = f"10_120_{true_error_rate}_500_100_0.01"
 
         true_trees = get_true_trees(true_error_rate, condition)
         print(f"Compiled data for true error rate {true_error_rate}")
@@ -675,7 +675,7 @@ def __(
             y="Normalised Parent-Child Distance",
             fill="Fixed Error rates"
         )
-        
+
         + scale_fill_manual(values=['#a9cdeb','#7b99c2', '#3e597f', '#4c804c'])+
         theme_bw()+
         theme(legend_position= "top", 
@@ -686,15 +686,14 @@ def __(
 
     )
     plot_2.show()
-    plot_2.save(f"../../results/plots/{condition}_combined_fixedErrors_tree_topology_comparison.svg", width=15, height=10, dpi=300)
-    plot_2.save(f"../../results/plots/{condition}_combined_fixedErrors_tree_topology_comparison.pdf", width=15, height=10, dpi=300)
+    plot_2.save(f"../../results/plots/{condition}_combined_fixedErrors_tree_topology_comparison.svg", width=12, height=6, dpi=300)
+    plot_2.save(f"../../results/plots/{condition}_combined_fixedErrors_tree_topology_comparison.pdf", width=12, height=6, dpi=300)
     return (plot_2,)
 
 
 @app.cell
 def __(combined_df):
     combined_df_learned = combined_df[(combined_df["Method"] != "mt-SCITE") | (combined_df["Error_Rate"] == "Learned")]
-
     return (combined_df_learned,)
 
 
@@ -729,7 +728,7 @@ def __(
             y="Normalised Parent-Child Distance",
             fill="Fixed Error rates"
         )
-        
+
         + scale_fill_manual(values=['#a9cdeb', '#7b99c2','#3e597f', '#4c804c'])+
         theme_bw()+
         theme(legend_position= "top", 
@@ -740,8 +739,8 @@ def __(
 
     )
     plot_learned.show()
-    plot_learned.save(f"../../results/plots/{condition}_learned_tree_topology_comparison.svg", width=15, height=10, dpi=300)
-    plot_learned.save(f"../../results/plots/{condition}_learned_tree_topology_comparison.pdf", width=15, height=10, dpi=300)
+    plot_learned.save(f"../../results/plots/{condition}_learned_tree_topology_comparison.svg", width=12, height=6, dpi=300)
+    plot_learned.save(f"../../results/plots/{condition}_learned_tree_topology_comparison.pdf", width=12, height=6, dpi=300)
     return (plot_learned,)
 
 
