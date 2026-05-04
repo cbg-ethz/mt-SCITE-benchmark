@@ -1,114 +1,64 @@
-import marimo as mo
 import pandas as pd
 import numpy as np
 import os
 import argparse
 import shutil
 
-def compute_normalized_likelihood(dat, dat_star, epsilon=1e-10):
-    """
-    Compute the normalized likelihood matrix from the input data and star data.
-
-    Parameters:
-    dat (pd.DataFrame): Tree likelihood on heldout data
-    dat_star (pd.DataFrame): Star tree likelihood on heldout data
-    epsilon (float): Small value to avoid dominance of star tree likelihood.
-
-    Returns:
-    pd.DataFrame: Normalized likelihood matrix.
-    """
-    normalised_dat = dat.copy()
-
-    # skip first row because that has the error rates and not the likelihood values
-    for row in range(1, normalised_dat.shape[0]):
-
-        # Compute the log-likelihood difference
-        normalised_dat.iloc[row, 1:] = (
-            dat.iloc[row, 1:]  / dat_star.iloc[row, 1:]
-        )
-
-    return normalised_dat
-
-def format_best_error_rate(error_rate):
-    """
-    Format the best error rate to avoid scientific notation and trailing zeros.
-
-    Parameters:
-    error_rate (float): The error rate to format.
-
-    Returns:
-    str: Formatted error rate.
-    """
-    return f"{error_rate:.10f}".rstrip('0').rstrip('.')  # Remove trailing zeros and decimal point if unnecessary
-
 
 def main():
-    # Parse command-line arguments
-    parser = argparse.ArgumentParser(description="Find the best error rate and tree file.")
-    parser.add_argument("--tree_scores_file", type=str, required=True, help="Path to the file, where the scores for every tree are saved.")
-    parser.add_argument("--star_tree_scores_file", type=str, required=True, help="Path to the file, where the scores on the star tree are saved.")
-    parser.add_argument("--output_dir", type=str, required=True, help="Output directory to save the best tree file.")
-    parser.add_argument("--epsilon", type=float, default=0.0001, help="Epsilon value to avoid division by zero.")
+    parser = argparse.ArgumentParser(
+        description="Pick the best error rate by likelihood quotient (LLQ = tree_LL / star_LL)."
+    )
+    parser.add_argument("--tree_scores_file", type=str, required=True,
+                        help="val_scores.txt produced by cv.py is already normalised, because this leads to optimal performance.")
+    parser.add_argument("--star_tree_scores_file", type=str, required=False,
+                        help="Unused; accepted for snakemake-rule compatibility.")
+    parser.add_argument("--output_dir", type=str, required=True,
+                        help="Output directory to save the best tree file.")
     args = parser.parse_args()
 
-    # Load data
-    dat = pd.read_csv(args.tree_scores_file, header=None)
-    dat_star = pd.read_csv(args.star_tree_scores_file, header=None)
+    # val_scores.txt is already the LLQ. Row 0 holds the candidate error rates;
+    # rows 1.. hold one LLQ per CV fold per error rate.
+    llq = pd.read_csv(args.tree_scores_file, header=None)
 
-    # Compute normalized likelihood
-    normalised_dat = compute_normalized_likelihood(dat, dat_star, args.epsilon)
-    n_row = normalised_dat.shape[0]
+    error_rates = llq.iloc[0, 1:].values
+    mean_llq = np.mean(llq.iloc[1:, 1:], axis=0)
+    sd_llq = np.std(llq.iloc[1:, 1:], axis=0)
 
-    # Calculate error rate, mean log likelihood, and standard deviation
-    error_rate = normalised_dat.iloc[0, 1:].values
-    # Take the mean and standard deviation for each error rate, excluding the error rate
-    # itself (row 0) and the index row (col 0)
-    mean_log_lik = np.mean(normalised_dat.iloc[1:n_row, 1:], axis=0)
-    sd_log_lik = np.std(normalised_dat.iloc[1:n_row, 1:], axis=0)
+    # tree_LL and star_LL are both negative log-likelihoods, so LLQ > 0;
+    # smaller LLQ = tree_LL closer to 0 = better fit, so argmin.
+    best_idx = int(np.argmin(mean_llq))
+    best_error_rate = error_rates[best_idx]
 
-    # Find the best error rate
-    max_log_lik_index = np.argmin(mean_log_lik)
-    max_log_lik = mean_log_lik.iloc[max_log_lik_index]
-    best_error_rate = error_rate[max_log_lik_index]
-    sd_max_lik = sd_log_lik.iloc[max_log_lik_index]
-
-    # Create data frame for best error rate
-    data = {
+    df = pd.DataFrame({
         "best_error_rate": [best_error_rate],
-        "mean_likelihood": [max_log_lik],
-        "sd_likelihood": [sd_max_lik]
-    }
-    df = pd.DataFrame(data)
+        "mean_likelihood": [float(mean_llq.iloc[best_idx])],
+        "sd_likelihood": [float(sd_llq.iloc[best_idx])],
+    })
 
-    # Determine the best tree file path
     output_dir = args.output_dir
     os.makedirs(output_dir, exist_ok=True)
-    
+
     best_tree_file_gv = os.path.join(output_dir, f"learned_{best_error_rate:6f}_0_0_map0.gv")
     best_tree_file_newick = os.path.join(output_dir, f"learned_{best_error_rate:6f}_0_0_map0.newick")
 
-    new_tree_file_gv = os.path.join(output_dir, f"best_learned_tree_5.gv")
-    new_tree_file_newick = os.path.join(output_dir, f"best_learned_tree_5.newick")
-    
+    new_tree_file_gv = os.path.join(output_dir, "best_learned_tree_5.gv")
+    new_tree_file_newick = os.path.join(output_dir, "best_learned_tree_5.newick")
     new_error_rate_file = os.path.join(output_dir, "best_error_rate_5.csv")
-    
-    # Copy the best tree file to the new file
-    ## For gv file
+
     if os.path.exists(best_tree_file_gv):
         shutil.copy(best_tree_file_gv, new_tree_file_gv)
         print(f"Copied best tree file to {new_tree_file_gv}")
 
-    ## For newick file
     if os.path.exists(best_tree_file_newick):
         shutil.copy(best_tree_file_newick, new_tree_file_newick)
         print(f"Copied best tree file to {new_tree_file_newick}")
-    
 
         df.to_csv(new_error_rate_file, index=False)
         print(f"Written best error rate and likelihood to {new_error_rate_file}")
-        
     else:
-        print(f"Best tree file not found: {best_tree_file}")
+        print(f"Best tree file not found: {best_tree_file_newick}")
+
 
 if __name__ == "__main__":
     main()
