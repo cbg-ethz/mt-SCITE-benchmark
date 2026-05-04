@@ -377,5 +377,85 @@ def __(
     return D_cellcell, nj_graph
 
 
+@app.cell
+def __(mo):
+    mo.md(
+        r"""
+        ## Compare to ground-truth cell-cell distance
+
+        Uses `recover_ground_truth_attachments` +
+        `cell_cell_distance_from_mutation_tree` from
+        `src/method_comparison/cell_cell_distance.py` (the same code path the
+        simulation pipeline uses to compute
+        `cell_cell_distance_<seed>.npy`). Each cell's `mutation_prob` row
+        exact-matches one node's `mutation_freq` attribute on the simulated
+        tree, so attachments are recovered without noise. The resulting
+        `D_true` is topological — cells on the same attachment node get
+        distance 0 — directly comparable to the NJ patristic matrix
+        because both share the convention of zero distance for matched
+        cells.
+        """
+    )
+    return
+
+
+@app.cell
+def __(Path, importlib):
+    def _find_cell_cell_distance():
+        for parent in [Path.cwd(), *Path.cwd().parents]:
+            candidate = parent / "src" / "method_comparison" / "cell_cell_distance.py"
+            if candidate.is_file():
+                return candidate
+        raise RuntimeError(
+            "Could not locate src/method_comparison/cell_cell_distance.py"
+        )
+
+    _cc_path = _find_cell_cell_distance()
+    _spec = importlib.util.spec_from_file_location(
+        "mt_scite_cell_cell_distance", _cc_path
+    )
+    _cc_module = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_cc_module)
+    recover_ground_truth_attachments = _cc_module.recover_ground_truth_attachments
+    cell_cell_distance_from_mutation_tree = _cc_module.cell_cell_distance_from_mutation_tree
+    return (
+        cell_cell_distance_from_mutation_tree,
+        recover_ground_truth_attachments,
+    )
+
+
+@app.cell
+def __(
+    cell_cell_distance_from_mutation_tree,
+    mutation_prob,
+    np,
+    recover_ground_truth_attachments,
+    sim_tree,
+):
+    attachments = recover_ground_truth_attachments(mutation_prob, sim_tree)
+    D_true = cell_cell_distance_from_mutation_tree(sim_tree, attachments).astype(float)
+    print("Cell -> mutation node attachments:")
+    print(attachments)
+    print()
+    print("Ground-truth cell-cell distance matrix:")
+    print(D_true)
+    return D_true, attachments
+
+
+@app.cell
+def __(D_cellcell, D_true, np):
+    diff = D_true - D_cellcell
+    iu = np.triu_indices(10, k=1)
+    mse = float(np.mean(diff[iu] ** 2))
+    mae = float(np.mean(np.abs(diff[iu])))
+    print("NJ-inferred minus true (off-diagonal):")
+    print(diff)
+    print()
+    print(f"MSE  on upper triangle: {mse:.4f}")
+    print(f"MAE  on upper triangle: {mae:.4f}")
+    print(f"identical entries:      {int(np.sum(diff[iu] == 0))}/{len(iu[0])}")
+    return diff, iu, mae, mse
+
+
 if __name__ == "__main__":
     app.run()
