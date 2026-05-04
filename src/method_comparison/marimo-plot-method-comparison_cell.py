@@ -253,6 +253,11 @@ def __(
         graph = parse_cell_tree_newick(path)
         return cell_cell_distance_from_cell_tree(graph, num_cells)
 
+    def load_nj_distance(condition, seed, num_cells):
+        path = inference_cell_dir / condition / f"nj_{seed}.newick"
+        graph = parse_cell_tree_newick(path)
+        return cell_cell_distance_from_cell_tree(graph, num_cells)
+
     def _load_mutation_tree_distance(path):
         tree, attachments = parse_scite_attachment_gv(path)
         return cell_cell_distance_from_mutation_tree(tree, attachments).astype(float)
@@ -278,16 +283,17 @@ def __(
     # Loader signature: (condition: str, seed: int, num_cells: int) -> np.ndarray (num_cells x num_cells)
     METHODS = {
         "UPGMA":            load_upgma_distance,
+        "NJ":               load_nj_distance,
         "SCITE@0.0005":     make_scite_loader("0.0005"),
         "SCITE@0.005":      make_scite_loader("0.005"),
         "SCITE@0.05":       make_scite_loader("0.05"),
         "mt-SCITE@Learned": load_mtscite_learned_distance,
-        # "NJ":       load_nj_distance,        # cell-tree, same shape as UPGMA
         # "Merlin":   load_merlin_distance,    # clone-tree; reuse Amatrix.csv for cell -> clone
     }
     return (
         METHODS,
         load_mtscite_learned_distance,
+        load_nj_distance,
         load_upgma_distance,
         make_scite_loader,
     )
@@ -316,11 +322,11 @@ def __(mo):
 
 @app.cell
 def __(METHODS, load_true_distance, np, pd):
-    num_mutations = 10
+    num_mutations = 50
     concentration = 120
     num_reads = 500
-    num_cells = 500
-    initial_mutation_freq = 0.1
+    num_cells = 100
+    initial_mutation_freq = 0.01
     seeds = list(range(1, 11))
     true_error_rates = [0.0005, 0.005, 0.05]
 
@@ -370,7 +376,7 @@ def __(METHODS, load_true_distance, np, pd):
                 }
             )
     mse_df = pd.DataFrame(rows)
-    method_order = ["UPGMA", "SCITE", "mt-SCITE"]
+    method_order = ["UPGMA", "NJ", "SCITE", "mt-SCITE"]
     error_rate_order = ["0.0005", "0.005", "0.05", "Learned", "None"]
     mse_df["Method"] = pd.Categorical(
         mse_df["Method"], categories=method_order, ordered=True
