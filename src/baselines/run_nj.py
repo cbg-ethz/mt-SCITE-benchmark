@@ -62,6 +62,11 @@ def run_nj(read_counts_path, output_newick_path):
     output_dir = os.path.dirname(output_newick_path)
     if output_dir and not os.path.exists(output_dir):
         os.makedirs(output_dir, exist_ok=True)
+    # Bio.Phylo.NewickIO serialises recursively, and each tree level pushes
+    # several frames (newickize -> re.match -> _compile -> isinstance ...).
+    # Raise the ceiling generously so deeply-unbalanced NJ trees on large
+    # cell counts can be written.
+    sys.setrecursionlimit(max(sys.getrecursionlimit(), 100 * binary.shape[0]))
     Phylo.write(tree, output_newick_path, "newick")
 
 
