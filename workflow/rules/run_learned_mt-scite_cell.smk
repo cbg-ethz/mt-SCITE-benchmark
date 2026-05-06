@@ -17,5 +17,5 @@ rule estimate_learned_tree_with_attachments:
         """
         rate=$(awk -F',' 'NR==2 {{print $1}}' {input.learned_rate_csv})
         rate_6f=$(python -c "import sys; print(f'{{float(sys.argv[1]):.6f}}')" "$rate")
-        ./../software/mt-SCITE/mtscite -n {wildcards.num_mutations} -m {wildcards.num_cells} -r 1 -l 200000 -fd 0.0001 -ad 0.0001 -s -a -max_treelist_size 1 -i {params.seed_dir}/${{rate_6f}}.csv -o {params.out_prefix}
+        ./../software/mt-SCITE/mtscite -n {wildcards.num_mutations} -m {wildcards.num_cells} -r 1 -l 1000000 -fd 0.0001 -ad 0.0001 -s -a -max_treelist_size 1 -i {params.seed_dir}/${{rate_6f}}.csv -o {params.out_prefix}
         """

@@ -56,12 +56,15 @@ def __():
 def __(mo):
     mo.md(
         r"""
-        # Cell-cell distance MSE — method comparison
+        # Cell-cell distance RMSE — method comparison
 
-        For each true error rate, computes the mean squared error between every
-        inference method's cell-cell distance matrix and the ground-truth distance
-        matrix (`cell_cell_distance_<seed>.npy`), averaged over 10 seeds. Bars
-        show mean MSE; whiskers show ±0.5 SD.
+        For each true error rate, computes the per-seed root mean squared
+        error (RMSE = sqrt(mean(diff²))) between every inference method's
+        cell-cell distance matrix and the ground-truth distance matrix
+        (`cell_cell_distance_<seed>.npy`), then averages over 10 seeds. Same
+        units as D_true (a single pair's typical absolute error); the sqrt
+        compresses the dynamic range vs raw MSE so smaller-error methods
+        stay legible next to UPGMA. Bars show mean RMSE; whiskers show ±0.5 SD.
 
         Currently registered: **UPGMA**. To plug in another method, write a
         loader with signature `(condition, seed, num_cells) -> np.ndarray`
@@ -258,6 +261,16 @@ def __(
         graph = parse_cell_tree_newick(path)
         return cell_cell_distance_from_cell_tree(graph, num_cells)
 
+    def load_merlin_distance(condition, seed, num_cells):
+        # MERLIN's A matrix is a perfect-phylogeny matrix concordant with
+        # the inferred clone tree (NPPM concordance constraint). The unique
+        # tree representing A — recovered by software/MERLIN/src/A_matrix_to_newick.py
+        # in the build_merlin_cell_tree rule — is MERLIN's inferred cell
+        # lineage tree. Distance is patristic, identical in shape to UPGMA / NJ.
+        path = inference_cell_dir / condition / f"merlin_{seed}.newick"
+        graph = parse_cell_tree_newick(path)
+        return cell_cell_distance_from_cell_tree(graph, num_cells)
+
     def _load_mutation_tree_distance(path):
         tree, attachments = parse_scite_attachment_gv(path)
         return cell_cell_distance_from_mutation_tree(tree, attachments).astype(float)
@@ -284,14 +297,15 @@ def __(
     METHODS = {
         "UPGMA":            load_upgma_distance,
         "NJ":               load_nj_distance,
+        "Merlin":           load_merlin_distance,
         "SCITE@0.0005":     make_scite_loader("0.0005"),
         "SCITE@0.005":      make_scite_loader("0.005"),
         "SCITE@0.05":       make_scite_loader("0.05"),
         "mt-SCITE@Learned": load_mtscite_learned_distance,
-        # "Merlin":   load_merlin_distance,    # clone-tree; reuse Amatrix.csv for cell -> clone
     }
     return (
         METHODS,
+        load_merlin_distance,
         load_mtscite_learned_distance,
         load_nj_distance,
         load_upgma_distance,
@@ -310,11 +324,13 @@ def __(np, sim_data_dir):
 def __(mo):
     mo.md(
         r"""
-        ## Compute MSE per method × true error rate
+        ## Compute RMSE per method × true error rate
 
-        MSE is computed over the upper triangle of the (num_cells × num_cells)
-        matrix (diagonal is zero in both inferred and true, off-diagonal is
-        symmetric, so the upper triangle is the unique signal).
+        RMSE = sqrt(mean(diff²)) is computed per seed over the upper triangle
+        of the (num_cells × num_cells) matrix (diagonal is zero in both
+        inferred and true, off-diagonal is symmetric, so the upper triangle
+        is the unique signal), then aggregated as mean ± SD across the 10
+        seeds.
         """
     )
     return
@@ -324,8 +340,8 @@ def __(mo):
 def __(METHODS, load_true_distance, np, pd):
     num_mutations = 50
     concentration = 120
-    num_reads = 500
-    num_cells = 100
+    num_reads = 500 
+    num_cells = 500
     initial_mutation_freq = 0.01
     seeds = list(range(1, 11))
     true_error_rates = [0.0005, 0.005, 0.05]
@@ -350,7 +366,7 @@ def __(METHODS, load_true_distance, np, pd):
             f"{num_cells}_{initial_mutation_freq}"
         )
         for method_name, loader in METHODS.items():
-            mse_per_seed = []
+            rmse_per_seed = []
             seeds_used = []
             for seed in seeds:
                 try:
@@ -360,9 +376,14 @@ def __(METHODS, load_true_distance, np, pd):
                     skipped.append((method_name, true_err, seed, str(exc)))
                     continue
                 diff = D_true.astype(float)[iu] - D_inferred.astype(float)[iu]
-                mse_per_seed.append(float(np.mean(diff ** 2)))
+                # Per-seed RMSE = sqrt(mean(diff²)). Same units as D_true
+                # (a single cell-cell pair's typical error), so the y-axis
+                # is interpretable as "average per-pair distance error".
+                # Sqrt compresses the dynamic range vs raw MSE, which keeps
+                # UPGMA from steamrollering the smaller bars on this plot.
+                rmse_per_seed.append(float(np.sqrt(np.mean(diff ** 2))))
                 seeds_used.append(seed)
-            if not mse_per_seed:
+            if not rmse_per_seed:
                 continue
             method_label, error_rate_label = _split_method_key(method_name)
             rows.append(
@@ -370,25 +391,25 @@ def __(METHODS, load_true_distance, np, pd):
                     "Method": method_label,
                     "Error_Rate": error_rate_label,
                     "True_Error_Rate": true_err,
-                    "MSE_mean": float(np.mean(mse_per_seed)),
-                    "MSE_std": float(np.std(mse_per_seed)),
-                    "n_seeds": len(mse_per_seed),
+                    "RMSE_mean": float(np.mean(rmse_per_seed)),
+                    "RMSE_std": float(np.std(rmse_per_seed)),
+                    "n_seeds": len(rmse_per_seed),
                 }
             )
-    mse_df = pd.DataFrame(rows)
-    method_order = ["UPGMA", "NJ", "SCITE", "mt-SCITE"]
+    rmse_df = pd.DataFrame(rows)
+    method_order = ["UPGMA", "NJ", "Merlin", "SCITE", "mt-SCITE"]
     error_rate_order = ["0.0005", "0.005", "0.05", "Learned", "None"]
-    mse_df["Method"] = pd.Categorical(
-        mse_df["Method"], categories=method_order, ordered=True
+    rmse_df["Method"] = pd.Categorical(
+        rmse_df["Method"], categories=method_order, ordered=True
     )
-    mse_df["Error_Rate"] = pd.Categorical(
-        mse_df["Error_Rate"], categories=error_rate_order, ordered=True
+    rmse_df["Error_Rate"] = pd.Categorical(
+        rmse_df["Error_Rate"], categories=error_rate_order, ordered=True
     )
     if skipped:
         print(f"Skipped {len(skipped)} (method, err, seed) combos due to missing files; first 5:")
         for entry in skipped[:5]:
             print(" ", entry)
-    print(mse_df)
+    print(rmse_df)
     return (
         D_inferred,
         D_true,
@@ -404,11 +425,11 @@ def __(METHODS, load_true_distance, np, pd):
         method_label,
         method_name,
         method_order,
-        mse_df,
-        mse_per_seed,
         num_cells,
         num_mutations,
         num_reads,
+        rmse_df,
+        rmse_per_seed,
         rows,
         seed,
         seeds,
@@ -420,6 +441,12 @@ def __(METHODS, load_true_distance, np, pd):
 
 
 @app.cell
+def __(rmse_df):
+    rmse_df
+    return
+
+
+@app.cell
 def __(mo):
     mo.md(r"""## Plot""")
     return
@@ -428,10 +455,10 @@ def __(mo):
 @app.cell
 def __(
     initial_mutation_freq,
-    mse_df,
     num_cells,
     num_mutations,
     project_root,
+    rmse_df,
 ):
     from plotnine import (
         aes,
@@ -457,10 +484,10 @@ def __(
 
     plot = (
         ggplot(
-            mse_df,
+            rmse_df,
             aes(
                 x="Method",
-                y="MSE_mean",
+                y="RMSE_mean",
                 fill="factor(Error_Rate)",
                 group="factor(Error_Rate)",
             ),
@@ -468,8 +495,8 @@ def __(
         + geom_bar(stat="identity", width=0.7, position=position_dodge(0.7))
         + geom_errorbar(
             aes(
-                ymin="MSE_mean - 0.5 * MSE_std",
-                ymax="MSE_mean + 0.5 * MSE_std",
+                ymin="RMSE_mean - 0.5 * RMSE_std",
+                ymax="RMSE_mean + 0.5 * RMSE_std",
             ),
             width=0.2,
             position=position_dodge(0.7),
@@ -478,7 +505,7 @@ def __(
         + scale_fill_manual(values=fill_palette)
         + labs(
             x="Method",
-            y="Cell-cell distance MSE",
+            y="Cell-cell distance RMSE",
             fill="Fixed Error rates",
             title=(
                 f"{num_mutations} mutations, {num_cells} cells, "
@@ -497,7 +524,7 @@ def __(
     out_dir.mkdir(parents=True, exist_ok=True)
     out_stem = (
         out_dir
-        / f"cellcell_mse_{num_mutations}mut_{num_cells}cells_{initial_mutation_freq}"
+        / f"cellcell_rmse_{num_mutations}mut_{num_cells}cells_{initial_mutation_freq}"
     )
     plot.save(f"{out_stem}.pdf", width=12, height=6, dpi=300)
     plot.save(f"{out_stem}.svg", width=12, height=6, dpi=300)
