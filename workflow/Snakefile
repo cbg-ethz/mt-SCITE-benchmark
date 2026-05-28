@@ -52,18 +52,99 @@ configfile: "config.yaml"
 #             initial_mutation_freq=config['initial_mutation_freqs']
 #         )
 
-#run merlin
+# run merlin (legacy method-comparison target, kept for reference)
+# rule all:
+#     input:
+#         expand(
+#             "../results/inference_output_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/merlin_{seed}.newick",
+#             num_mutations=config['num_mutations'],
+#             concentration=config['concentration'],
+#             error_rate=config['error_rate'],
+#             num_reads=config['num_reads'],
+#             num_cells=config['num_cells'],
+#             seed=config['seeds'],
+#             initial_mutation_freq=config['initial_mutation_freqs']
+#         )
+
+
+# Full method comparison on the RESAMPLED simulation pipeline (revision a).
+# Targets NJ, UPGMA, SCITE @ each inference error rate, Merlin (cell tree),
+# and learned mt-SCITE with cell attachments.
 rule all:
     input:
         expand(
-            "../results/inference_output_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/merlin_{seed}.newick",
-            num_mutations=config['num_mutations'],
+            "../results/simulated_data_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/cell_cell_distance_{seed}.npy",
+            num_mutations=config['resampled_num_mutations'],
             concentration=config['concentration'],
             error_rate=config['error_rate'],
-            num_reads=config['num_reads'],
-            num_cells=config['num_cells'],
+            num_reads=config['resampled_num_reads'],
+            num_cells=config['resampled_num_cells'],
+            initial_mutation_freq=config['resampled_initial_mutation_freqs'],
             seed=config['seeds'],
-            initial_mutation_freq=config['initial_mutation_freqs']
+        ),
+        expand(
+            "../results/inference_output_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/nj_{seed}.newick",
+            num_mutations=config['resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['resampled_num_reads'],
+            num_cells=config['resampled_num_cells'],
+            initial_mutation_freq=config['resampled_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        expand(
+            "../results/inference_output_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/upgma_{seed}.newick",
+            num_mutations=config['resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['resampled_num_reads'],
+            num_cells=config['resampled_num_cells'],
+            initial_mutation_freq=config['resampled_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        expand(
+            "../results/inference_output_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+            num_mutations=config['resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['resampled_num_reads'],
+            num_cells=config['resampled_num_cells'],
+            initial_mutation_freq=config['resampled_initial_mutation_freqs'],
+            inf_error_rate=config['inf_error_rates'],
+            seed=config['seeds'],
+        ),
+        # Mutation-tree-only SCITE .gv (SCITE run without -a; side-effect of
+        # the same SCITE invocation that writes .newick) for the parent-child plot.
+        expand(
+            "../results/inference_output_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+            num_mutations=config['resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['resampled_num_reads'],
+            num_cells=config['resampled_num_cells'],
+            initial_mutation_freq=config['resampled_initial_mutation_freqs'],
+            inf_error_rate=config['inf_error_rates'],
+            seed=config['seeds'],
+        ),
+        expand(
+            "../results/inference_output_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/merlin_{seed}.newick",
+            num_mutations=config['resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['resampled_num_reads'],
+            num_cells=config['resampled_num_cells'],
+            initial_mutation_freq=config['resampled_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        expand(
+            "../results/inference_output_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/best_learned_tree_5_{seed}_map0.gv",
+            num_mutations=config['resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['resampled_num_reads'],
+            num_cells=config['resampled_num_cells'],
+            initial_mutation_freq=config['resampled_initial_mutation_freqs'],
+            seed=config['seeds'],
         )
 
 #run scite
@@ -170,3 +251,13 @@ include: 'rules/run_upgma.smk'
 include: 'rules/run_nj.smk'
 include: 'rules/run_scite_cell.smk'
 include: 'rules/run_learned_mt-scite_cell.smk'
+
+# Resampled-genotype pipeline (revision a)
+include: 'rules/simulation_resampled.smk'
+include: 'rules/run_nj_resampled.smk'
+include: 'rules/run_upgma_resampled.smk'
+include: 'rules/run_scite_resampled.smk'
+include: 'rules/run_scite_cell_resampled.smk'
+include: 'rules/run_merlin_resampled.smk'
+include: 'rules/run_mt-scite_resampled.smk'
+include: 'rules/run_learned_mt-scite_cell_resampled.smk'

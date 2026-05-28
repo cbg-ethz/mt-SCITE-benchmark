@@ -226,3 +226,113 @@ def test_invalid_probability_handling():
     # Expecting a RuntimeError for invalid probabilities
     with pytest.raises(RuntimeError, match="Invalid probability p0="):
         simulate_read_counts(mutation_tree, error_rate, num_reads, num_cells)
+
+
+## Test resampled-genotype simulator (revision a) ##
+# Load src/simulation_resampled/functions.py under a unique module name to
+# avoid colliding with the already-imported src/simulation/functions.
+import importlib.util as _importlib_util  # noqa: E402
+
+_resampled_path = os.path.abspath(os.path.join(
+    os.path.dirname(__file__), '../src/simulation_resampled/functions.py'
+))
+_spec = _importlib_util.spec_from_file_location("functions_resampled", _resampled_path)
+_resampled_mod = _importlib_util.module_from_spec(_spec)
+_spec.loader.exec_module(_resampled_mod)
+simulate_read_counts_resampled = _resampled_mod.simulate_read_counts_resampled
+
+
+def test_simulate_read_counts_resampled_shape_and_sums():
+    np.random.seed(0)
+    mutation_tree = create_dummy_mutation_tree()
+    num_reads = 100
+    num_cells = 5
+
+    read_counts, mutation_probabilities, attachments = simulate_read_counts_resampled(
+        mutation_tree, error_rate=0.01, num_reads=num_reads,
+        num_cells=num_cells, concentration=120,
+    )
+
+    assert read_counts.shape == (num_cells, 2, 4)
+    assert mutation_probabilities.shape == (num_cells, 2)
+    assert attachments.shape == (num_cells,)
+    assert np.issubdtype(read_counts.dtype, np.integer)
+    assert np.issubdtype(attachments.dtype, np.integer)
+    # Every attachment must be a valid node ID.
+    n_nodes = mutation_tree.number_of_nodes()
+    assert (attachments >= 0).all() and (attachments < n_nodes).all()
+    for cell in range(num_cells):
+        for mutation_nr in range(2):
+            assert read_counts[cell, mutation_nr].sum() == num_reads
+
+
+def test_simulate_read_counts_resampled_introduces_within_clone_variation():
+    """
+    Under the legacy sampler every cell attached to the same node carries the
+    node's heteroplasmy verbatim, so the within-clone variance of
+    `mutation_probabilities` is exactly zero. The resampled sampler should
+    produce non-zero variance whenever the node's freq is in (0, 1).
+
+    Uses `create_dummy_mutation_tree` so node attribute list lengths match
+    n_nodes - 1 as required by simulate_read_counts_resampled.
+    """
+    np.random.seed(0)
+    tree = create_dummy_mutation_tree()
+    # tree has 3 nodes; n_mutations = 2. Node 2 carries [0.5, 0.3] (both
+    # non-boundary) so cells attaching there get both freqs resampled.
+
+    _, mutation_probabilities, _ = simulate_read_counts_resampled(
+        tree, error_rate=0.005, num_reads=500,
+        num_cells=500, concentration=120,
+    )
+
+    var_per_mutation = mutation_probabilities.var(axis=0)
+    assert (var_per_mutation > 0).all(), (
+        f"Expected non-zero variance across cells for every mutation, got {var_per_mutation}"
+    )
+
+
+def test_simulate_read_counts_resampled_preserves_zero_freqs():
+    """
+    A mutation with freq=0 at the attachment node represents 'mutation absent';
+    resampling must not introduce spurious heteroplasmy. (freq=1 is also a
+    boundary but is never produced by simulate_mutation_freq_tree, and the
+    legacy sampler raises on freq=1 too, so we only test freq=0 here.)
+    """
+    np.random.seed(0)
+    tree = nx.DiGraph()
+    # 3 nodes => n_mutations = 2. Both mutations pinned to 0 at every node.
+    tree.add_node(0, mutation_freq=[0.0, 0.0])
+    tree.add_node(1, mutation_freq=[0.0, 0.0])
+    tree.add_node(2, mutation_freq=[0.0, 0.0])
+    tree.add_edge(0, 1)
+    tree.add_edge(1, 2)
+
+    _, mutation_probabilities, _ = simulate_read_counts_resampled(
+        tree, error_rate=0.001, num_reads=200,
+        num_cells=50, concentration=120,
+    )
+
+    assert np.all(mutation_probabilities == 0.0)
+
+
+def test_simulate_read_counts_resampled_seed_consistency():
+    np.random.seed(7)
+    tree = nx.DiGraph()
+    tree.add_node(0, mutation_freq=[0.0, 0.0])
+    tree.add_node(1, mutation_freq=[0.4, 0.0])
+    tree.add_node(2, mutation_freq=[0.4, 0.2])
+    tree.add_edge(0, 1)
+    tree.add_edge(1, 2)
+
+    np.random.seed(7)
+    rc1, mp1, att1 = simulate_read_counts_resampled(
+        tree, error_rate=0.005, num_reads=100, num_cells=20, concentration=120,
+    )
+    np.random.seed(7)
+    rc2, mp2, att2 = simulate_read_counts_resampled(
+        tree, error_rate=0.005, num_reads=100, num_cells=20, concentration=120,
+    )
+    assert np.array_equal(rc1, rc2)
+    assert np.array_equal(mp1, mp2)
+    assert np.array_equal(att1, att2)
