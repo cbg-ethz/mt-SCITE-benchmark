@@ -228,7 +228,7 @@ def __(compute_average_distances, get_inferred_trees, get_true_trees, pd):
     # Resampled sweep: 10 mutations × 500 cells × init freq 0.1, 3 error rates.
     num_mutations = 10
     num_cells = 500
-    initial_mutation_freq = 0.1
+    initial_mutation_freq = 0.01
     true_error_rates = [0.05, 0.005, 0.0005]
     dfs = []
 
