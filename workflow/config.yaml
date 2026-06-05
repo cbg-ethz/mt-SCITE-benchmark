@@ -20,3 +20,10 @@ resampled_num_mutations: [10]
 resampled_num_cells: [100, 500]
 resampled_num_reads: [500]                # add 50 here if revision (c) lands on option B
 resampled_initial_mutation_freqs: [0.01, 0.1]   # explicit subset of initial_mutation_freqs for the resampled pipeline
+
+## Low-coverage scenario (revision c): LEGACY sampler, separate dirs, single corner.
+## 10 mutations / 500 cells / init freq 0.1 / 50 reads, all error rates + seeds.
+cov50_num_mutations: [10]
+cov50_num_cells: [500]
+cov50_num_reads: [50]
+cov50_initial_mutation_freqs: [0.1]

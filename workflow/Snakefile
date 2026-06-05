@@ -145,6 +145,88 @@ rule all:
             num_cells=config['resampled_num_cells'],
             initial_mutation_freq=config['resampled_initial_mutation_freqs'],
             seed=config['seeds'],
+        ),
+        # --- Revision (c): low-coverage (50 reads) legacy-sampler corner ---
+        # Ground-truth cell-cell distance (legacy exact-match recovery).
+        expand(
+            "../results/simulated_data_cov50/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/cell_cell_distance_{seed}.npy",
+            num_mutations=config['cov50_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_num_reads'],
+            num_cells=config['cov50_num_cells'],
+            initial_mutation_freq=config['cov50_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # NJ cell tree.
+        expand(
+            "../results/inference_output_cov50_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/nj_{seed}.newick",
+            num_mutations=config['cov50_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_num_reads'],
+            num_cells=config['cov50_num_cells'],
+            initial_mutation_freq=config['cov50_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # UPGMA cell tree.
+        expand(
+            "../results/inference_output_cov50_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/upgma_{seed}.newick",
+            num_mutations=config['cov50_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_num_reads'],
+            num_cells=config['cov50_num_cells'],
+            initial_mutation_freq=config['cov50_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # SCITE WITH -a (cell attachments .gv) for the cell-cell distance plot.
+        expand(
+            "../results/inference_output_cov50_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+            num_mutations=config['cov50_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_num_reads'],
+            num_cells=config['cov50_num_cells'],
+            initial_mutation_freq=config['cov50_initial_mutation_freqs'],
+            inf_error_rate=config['inf_error_rates'],
+            seed=config['seeds'],
+        ),
+        # SCITE WITHOUT -a (mutation-tree .gv) for the parent-child plot.
+        expand(
+            "../results/inference_output_cov50/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+            num_mutations=config['cov50_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_num_reads'],
+            num_cells=config['cov50_num_cells'],
+            initial_mutation_freq=config['cov50_initial_mutation_freqs'],
+            inf_error_rate=config['inf_error_rates'],
+            seed=config['seeds'],
+        ),
+        # Merlin cell tree (pulls run_merlin_cov50 -> edge list + Amatrix -> cell tree).
+        expand(
+            "../results/inference_output_cov50_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/merlin_{seed}.newick",
+            num_mutations=config['cov50_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_num_reads'],
+            num_cells=config['cov50_num_cells'],
+            initial_mutation_freq=config['cov50_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # Learned mt-SCITE (strategy 5) with attachments — pulls the full
+        # error-learning chain (mutation_probs -> kcval -> best_error_rate_5 ->
+        # best_learned_tree_5.gv -> _map0.gv).
+        expand(
+            "../results/inference_output_cov50_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/best_learned_tree_5_{seed}_map0.gv",
+            num_mutations=config['cov50_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_num_reads'],
+            num_cells=config['cov50_num_cells'],
+            initial_mutation_freq=config['cov50_initial_mutation_freqs'],
+            seed=config['seeds'],
         )
 
 #run scite
@@ -261,3 +343,13 @@ include: 'rules/run_scite_cell_resampled.smk'
 include: 'rules/run_merlin_resampled.smk'
 include: 'rules/run_mt-scite_resampled.smk'
 include: 'rules/run_learned_mt-scite_cell_resampled.smk'
+
+# Low-coverage (50-read) legacy-sampler pipeline (revision c)
+include: 'rules/simulation_cov50.smk'
+include: 'rules/run_nj_cov50.smk'
+include: 'rules/run_upgma_cov50.smk'
+include: 'rules/run_scite_cov50.smk'
+include: 'rules/run_scite_cell_cov50.smk'
+include: 'rules/run_merlin_cov50.smk'
+include: 'rules/run_mt-scite_cov50.smk'
+include: 'rules/run_learned_mt-scite_cell_cov50.smk'
