@@ -336,3 +336,137 @@ def test_simulate_read_counts_resampled_seed_consistency():
     assert np.array_equal(rc1, rc2)
     assert np.array_equal(mp1, mp2)
     assert np.array_equal(att1, att2)
+
+
+## Test ISA-violation simulator (revision b) ##
+# Load src/simulation_isa/functions.py under a unique module name, mirroring the
+# resampled loader above.
+_isa_path = os.path.abspath(os.path.join(
+    os.path.dirname(__file__), '../src/simulation_isa/functions.py'
+))
+_isa_spec = _importlib_util.spec_from_file_location("functions_isa", _isa_path)
+_isa_mod = _importlib_util.module_from_spec(_isa_spec)
+_isa_spec.loader.exec_module(_isa_mod)
+simulate_mutation_freq_tree_isa = _isa_mod.simulate_mutation_freq_tree_isa
+simulate_read_counts_isa = _isa_mod.simulate_read_counts_isa
+
+
+def test_isa_constraint_strict():
+    """
+    For many seeds and tree sizes, the ISA duplicate must respect the strict
+    exclusion set and form a genuine parallel emergence: the new parent is not
+    forbidden, the duplicate node/edge exist, the duplicated mutation index has
+    non-zero frequency in TWO disjoint subtrees, and the frequency-list width is
+    unchanged (we duplicate an index, not add a column).
+    """
+    for num_mutations in (5, 10, 20):
+        for seed in range(100):
+            np.random.seed(seed)
+            tree, meta = simulate_mutation_freq_tree_isa(
+                num_mutations, concentration=120, initial_mutation_freq=0.1
+            )
+
+            dup = meta["duplicate_node"]
+            orig = meta["original_node"]
+            idx = meta["duplicated_mutation_idx"]
+
+            # Tree shape: base tree (num_mutations + 1 nodes) plus the duplicate.
+            assert tree.number_of_nodes() == num_mutations + 2
+            assert nx.is_tree(tree)
+            # Frequency-list width is unchanged (no new mutation column).
+            assert len(tree.nodes[0]["mutation_freq"]) == num_mutations
+
+            # Strict exclusion + structure.
+            assert meta["new_parent"] not in meta["forbidden_parents"]
+            assert tree.has_node(dup)
+            assert tree.has_edge(meta["new_parent"], dup)
+            assert idx == orig - 1
+
+            # The duplicated mutation lives in two disjoint subtrees.
+            orig_subtree = {orig} | nx.descendants(tree, orig)
+            dup_subtree = {dup} | nx.descendants(tree, dup)
+            assert orig_subtree.isdisjoint(dup_subtree)
+            assert tree.nodes[orig]["mutation_freq"][idx] > 0
+            assert tree.nodes[dup]["mutation_freq"][idx] > 0
+            # The new parent (outside the original lineage) carries it at 0.
+            assert tree.nodes[meta["new_parent"]]["mutation_freq"][idx] == 0
+
+
+def test_isa_read_counts_share_original_index():
+    """
+    The read-count matrix keeps width `num_mutations` (the duplicate reuses the
+    original mutation's column) and never raises the off-by-one IndexError that
+    the legacy `n_mutations = n_nodes - 1` would trigger on the extra ISA node.
+    Allele counts still sum to num_reads at every site.
+    """
+    np.random.seed(0)
+    num_mutations = 10
+    tree, meta = simulate_mutation_freq_tree_isa(
+        num_mutations, concentration=120, initial_mutation_freq=0.1
+    )
+
+    num_reads = 200
+    num_cells = 50
+    read_counts, mutation_probabilities = simulate_read_counts_isa(
+        tree, error_rate=0.005, num_reads=num_reads, num_cells=num_cells
+    )
+
+    # Width equals num_mutations, NOT n_nodes - 1 (= num_mutations + 1).
+    assert read_counts.shape == (num_cells, num_mutations, 4)
+    assert mutation_probabilities.shape == (num_cells, num_mutations)
+    assert np.issubdtype(read_counts.dtype, np.integer)
+    for cell in range(num_cells):
+        for mutation_nr in range(num_mutations):
+            assert read_counts[cell, mutation_nr].sum() == num_reads
+
+
+def test_isa_metadata_json_roundtrip(tmp_path):
+    """
+    Run the ISA CLI end-to-end on a temp dir and confirm the JSON sidecar has the
+    expected keys/types and that the recorded constraint holds after a round-trip.
+    """
+    import json
+    import subprocess
+
+    sim_script = os.path.abspath(os.path.join(
+        os.path.dirname(__file__), '../src/simulation_isa/simulate_data.py'
+    ))
+
+    num_mutations, concentration, error_rate = 10, 120.0, 0.005
+    num_reads, num_cells, initial_mutation_freq = 500, 100, 0.1
+
+    for seed in (1, 2, 3):
+        subprocess.run(
+            [
+                sys.executable, sim_script,
+                str(num_mutations), str(concentration), str(error_rate),
+                str(num_reads), str(num_cells), str(tmp_path), str(seed),
+                str(initial_mutation_freq),
+            ],
+            check=True,
+        )
+
+        meta_file = tmp_path / f"isa_metadata_{seed}.json"
+        assert meta_file.exists()
+        with open(meta_file) as fh:
+            meta = json.load(fh)
+
+        assert set(meta.keys()) == {
+            "duplicate_node", "original_node", "new_parent",
+            "duplicated_mutation_idx", "forbidden_parents",
+        }
+        assert isinstance(meta["duplicate_node"], int)
+        assert isinstance(meta["original_node"], int)
+        assert isinstance(meta["new_parent"], int)
+        assert isinstance(meta["duplicated_mutation_idx"], int)
+        assert isinstance(meta["forbidden_parents"], list)
+        assert all(isinstance(n, int) for n in meta["forbidden_parents"])
+
+        assert meta["duplicate_node"] == num_mutations + 1
+        assert meta["duplicated_mutation_idx"] == meta["original_node"] - 1
+        assert meta["new_parent"] not in meta["forbidden_parents"]
+
+        # The companion data files are written too.
+        assert (tmp_path / f"tree_{seed}.gml").exists()
+        assert (tmp_path / f"read_counts_{seed}.npy").exists()
+        assert (tmp_path / f"mutation_prob_{seed}.npy").exists()

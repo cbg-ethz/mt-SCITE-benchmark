@@ -227,7 +227,133 @@ rule all:
             num_cells=config['cov50_num_cells'],
             initial_mutation_freq=config['cov50_initial_mutation_freqs'],
             seed=config['seeds'],
-        )
+        ),
+        # --- Revision (b): ISA-violation legacy-sampler simulation + inference ---
+        # Ground-truth cell-cell distance (legacy exact-match recovery on the
+        # 12-node ISA tree). Pulling this also forces simulate_data_isa.
+        expand(
+            "../results/simulated_data_isa/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/cell_cell_distance_{seed}.npy",
+            num_mutations=config['isa_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['isa_num_reads'],
+            num_cells=config['isa_num_cells'],
+            initial_mutation_freq=config['isa_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # NJ cell tree.
+        expand(
+            "../results/inference_output_isa_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/nj_{seed}.newick",
+            num_mutations=config['isa_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['isa_num_reads'],
+            num_cells=config['isa_num_cells'],
+            initial_mutation_freq=config['isa_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # UPGMA cell tree.
+        expand(
+            "../results/inference_output_isa_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/upgma_{seed}.newick",
+            num_mutations=config['isa_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['isa_num_reads'],
+            num_cells=config['isa_num_cells'],
+            initial_mutation_freq=config['isa_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # SCITE WITH -a (cell-cell distance plot).
+        expand(
+            "../results/inference_output_isa_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+            num_mutations=config['isa_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['isa_num_reads'],
+            num_cells=config['isa_num_cells'],
+            initial_mutation_freq=config['isa_initial_mutation_freqs'],
+            inf_error_rate=config['inf_error_rates'],
+            seed=config['seeds'],
+        ),
+        # SCITE WITHOUT -a (parent-child plot; .gv declared as output, per run_scite_isa).
+        expand(
+            "../results/inference_output_isa/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+            num_mutations=config['isa_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['isa_num_reads'],
+            num_cells=config['isa_num_cells'],
+            initial_mutation_freq=config['isa_initial_mutation_freqs'],
+            inf_error_rate=config['inf_error_rates'],
+            seed=config['seeds'],
+        ),
+        # Merlin cell tree (pulls run_merlin_isa -> edge list + Amatrix -> cell tree).
+        expand(
+            "../results/inference_output_isa_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/merlin_{seed}.newick",
+            num_mutations=config['isa_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['isa_num_reads'],
+            num_cells=config['isa_num_cells'],
+            initial_mutation_freq=config['isa_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # Learned mt-SCITE (strategy 5) with attachments — pulls the full
+        # error-learning chain (mutation_probs -> kcval -> best_error_rate_5 ->
+        # best_learned_tree_5.gv -> _map0.gv).
+        expand(
+            "../results/inference_output_isa_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/best_learned_tree_5_{seed}_map0.gv",
+            num_mutations=config['isa_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['isa_num_reads'],
+            num_cells=config['isa_num_cells'],
+            initial_mutation_freq=config['isa_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # --- Revision (b): fixed-recurrent-frequency ISA prototype (VAF-asymmetry) ---
+        # 3 seeds, 500 cells, init freq 0.1, recurrent mutation pinned at 5%/7%,
+        # all error rates. Reuses isa_* keys; 0.1 init freq and seeds [1,2,3] inline.
+        # Each target pulls its full upstream chain (sim -> inference).
+        *[
+            expand(
+                template,
+                num_mutations=config['isa_num_mutations'],
+                concentration=config['concentration'],
+                error_rate=config['error_rate'],
+                num_reads=config['isa_num_reads'],
+                num_cells=config['isa_num_cells'],
+                initial_mutation_freq=[0.1],
+                recurrent_freq=config['isa_rec_recurrent_freqs'],
+                seed=[1, 2, 3],
+            )
+            for template in [
+                "../results/simulated_data_isa_rec/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/cell_cell_distance_{seed}.npy",
+                "../results/inference_output_isa_rec_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/nj_{seed}.newick",
+                "../results/inference_output_isa_rec_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/upgma_{seed}.newick",
+                "../results/inference_output_isa_rec_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/merlin_{seed}.newick",
+                "../results/inference_output_isa_rec_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/best_learned_tree_5_{seed}_map0.gv",
+            ]
+        ],
+        # SCITE targets (×3 inf_error_rates): with -a (cell) and without -a (mutation).
+        *[
+            expand(
+                template,
+                num_mutations=config['isa_num_mutations'],
+                concentration=config['concentration'],
+                error_rate=config['error_rate'],
+                num_reads=config['isa_num_reads'],
+                num_cells=config['isa_num_cells'],
+                initial_mutation_freq=[0.1],
+                recurrent_freq=config['isa_rec_recurrent_freqs'],
+                inf_error_rate=config['inf_error_rates'],
+                seed=[1, 2, 3],
+            )
+            for template in [
+                "../results/inference_output_isa_rec_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+                "../results/inference_output_isa_rec/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+            ]
+        ]
 
 #run scite
 # rule all:
@@ -353,3 +479,17 @@ include: 'rules/run_scite_cell_cov50.smk'
 include: 'rules/run_merlin_cov50.smk'
 include: 'rules/run_mt-scite_cov50.smk'
 include: 'rules/run_learned_mt-scite_cell_cov50.smk'
+
+# ISA-violation legacy-sampler simulation + inference (revision b)
+include: 'rules/simulation_isa.smk'
+include: 'rules/run_nj_isa.smk'
+include: 'rules/run_upgma_isa.smk'
+include: 'rules/run_scite_isa.smk'
+include: 'rules/run_scite_cell_isa.smk'
+include: 'rules/run_merlin_isa.smk'
+include: 'rules/run_mt-scite_isa.smk'
+include: 'rules/run_learned_mt-scite_cell_isa.smk'
+
+# ISA fixed-recurrent-frequency prototype (VAF-asymmetry experiment, revision b)
+include: 'rules/simulation_isa_rec.smk'
+include: 'rules/inference_isa_rec.smk'

@@ -27,3 +27,18 @@ cov50_num_mutations: [10]
 cov50_num_cells: [500]
 cov50_num_reads: [50]
 cov50_initial_mutation_freqs: [0.1]
+
+## ISA-violation scenario (revision b): LEGACY once-per-node sampler with one
+## mutation duplicated onto a disjoint clade. Separate dirs, single corner:
+## 10 mutations / 500 cells / 500 reads, all error rates + init freqs + seeds.
+isa_num_mutations: [10]
+isa_num_cells: [500]
+isa_num_reads: [500]
+isa_initial_mutation_freqs: [0.01, 0.1]
+
+## ISA fixed-recurrent-frequency prototype (VAF-asymmetry experiment): the
+## recurrent mutation is pinned at 5% and 7% (vs ~10% primaries), straddling the
+## NJ/UPGMA 0.05 VAF filter. The rest of the prototype scope (10 muts, 500 cells,
+## 500 reads, init freq 0.1, 3 seeds) reuses existing keys / inline literals in
+## rule all. Separate *_isa_rec* dirs (7-field paths).
+isa_rec_recurrent_freqs: [0.05, 0.07]
