@@ -3,3 +3,22 @@
 *.Rhistory
 *.Rdata
 .Rproj.user
+
+# macOS / logs
+.DS_Store
+gurobi.log
+
+# large third-party code/binaries, raw data, and zipped archives (not committed)
+/software/
+/data/
+*.zip
+
+# regenerable analysis outputs, except the documented final artifacts
+/results/*
+!/results/data_analysis/
+/results/data_analysis/*
+!/results/data_analysis/ludwig/
+/results/data_analysis/ludwig/*
+!/results/data_analysis/ludwig/README.md
+!/results/data_analysis/ludwig/method_performance.csv
+!/results/data_analysis/ludwig/tree_distances.csv

@@ -1,0 +1,12 @@
+"method","group","n_splits","gt_splits","rf_denom","rf","rf_norm","triplet","triplet_norm"
+"mt-SCITE (no filter)","mt-SCITE",23,51,74,74,1,27244,0.5687
+"mt-SCITE (P(mut) filter)","mt-SCITE",21,51,72,58,0.8056,18690,0.3901
+"mt-SCITE (VAF>5%)","mt-SCITE",28,51,79,61,0.7722,11677,0.2438
+"mt-SCITE (VAF>1%)","mt-SCITE",22,51,73,65,0.8904,18149,0.3789
+"SCITE (no filter)","SCITE",18,51,69,57,0.8261,22860,0.4772
+"SCITE (VAF>5%)","SCITE",15,51,66,54,0.8182,20639,0.4308
+"SCITE (VAF>1%)","SCITE",14,51,65,55,0.8462,20134,0.4203
+"MERLIN (VAF>5%)","MERLIN",30,51,81,79,0.9753,32129,0.6707
+"MERLIN (VAF>1%)","MERLIN",28,51,79,77,0.9747,27308,0.57
+"NJ","distance",24,51,75,59,0.7867,21515,0.4491
+"UPGMA","distance",36,51,87,77,0.8851,29213,0.6098
