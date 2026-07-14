@@ -470,3 +470,97 @@ def test_isa_metadata_json_roundtrip(tmp_path):
         assert (tmp_path / f"tree_{seed}.gml").exists()
         assert (tmp_path / f"read_counts_{seed}.npy").exists()
         assert (tmp_path / f"mutation_prob_{seed}.npy").exists()
+
+
+## Test ISA-violation simulator WITH per-cell heteroplasmy resampling ##
+# Loads src/simulation_isa_resampled/functions.py, which itself importlib-loads
+# the ISA tree builder and the resampled read-count helpers.
+_isa_res_path = os.path.abspath(os.path.join(
+    os.path.dirname(__file__), '../src/simulation_isa_resampled/functions.py'
+))
+_isa_res_spec = _importlib_util.spec_from_file_location("functions_isa_resampled", _isa_res_path)
+_isa_res_mod = _importlib_util.module_from_spec(_isa_res_spec)
+_isa_res_spec.loader.exec_module(_isa_res_mod)
+simulate_read_counts_isa_resampled = _isa_res_mod.simulate_read_counts_isa_resampled
+simulate_mutation_freq_tree_isa_res = _isa_res_mod.simulate_mutation_freq_tree_isa
+
+
+def test_isa_resampled_per_cell_variation():
+    """
+    The resampled ISA sampler keeps the read-count width at `num_mutations`
+    (the duplicate reuses an existing column, so n_nodes - 1 would be off by one),
+    returns valid attachment node IDs, and produces non-zero within-clone
+    per-cell heteroplasmy variance (the legacy once-per-node ISA sampler would
+    give exactly zero within-clone variance).
+    """
+    np.random.seed(0)
+    num_mutations = 10
+    tree, meta = simulate_mutation_freq_tree_isa_res(
+        num_mutations, concentration=120, initial_mutation_freq=0.1
+    )
+
+    num_reads, num_cells = 500, 500
+    read_counts, mutation_probabilities, attachments = simulate_read_counts_isa_resampled(
+        tree, error_rate=0.005, num_reads=num_reads, num_cells=num_cells, concentration=120
+    )
+
+    # Width is num_mutations, NOT n_nodes - 1 (= num_mutations + 1 for an ISA tree).
+    assert read_counts.shape == (num_cells, num_mutations, 4)
+    assert mutation_probabilities.shape == (num_cells, num_mutations)
+    assert attachments.shape == (num_cells,)
+    assert np.issubdtype(read_counts.dtype, np.integer)
+    assert np.issubdtype(attachments.dtype, np.integer)
+
+    # Attachments are valid node ids (including the duplicate node).
+    n_nodes = tree.number_of_nodes()
+    assert (attachments >= 0).all() and (attachments < n_nodes).all()
+
+    # Allele counts sum to num_reads at every site.
+    assert (read_counts.sum(axis=2) == num_reads).all()
+
+    # Within-clone per-cell variation: some clone has >0 variance for a mutation
+    # whose attachment-node frequency is non-boundary.
+    found_variation = False
+    for node in set(attachments.tolist()):
+        rows = mutation_probabilities[attachments == node]
+        if rows.shape[0] < 2:
+            continue
+        node_freq = np.asarray(tree.nodes[node]['mutation_freq'], dtype=float)
+        for m in range(num_mutations):
+            if 0 < node_freq[m] < 1 and rows[:, m].var() > 0:
+                found_variation = True
+                break
+        if found_variation:
+            break
+    assert found_variation, "Expected non-zero within-clone per-cell heteroplasmy variation."
+
+
+def test_isa_resampled_recurrent_freq_fixed():
+    """
+    With a pinned `recurrent_mutation_freq`, the duplicate node's frequency for
+    the duplicated mutation equals that value exactly (node level), and cells
+    attaching to the duplicate node resample around it (mode-preserving Beta), so
+    their mean stays in a loose band around the pinned value.
+    """
+    np.random.seed(1)
+    num_mutations = 10
+    recurrent = 0.07
+    tree, meta = simulate_mutation_freq_tree_isa_res(
+        num_mutations, concentration=120, initial_mutation_freq=0.1,
+        recurrent_mutation_freq=recurrent,
+    )
+
+    dup = meta["duplicate_node"]
+    idx = meta["duplicated_mutation_idx"]
+    assert tree.nodes[dup]["mutation_freq"][idx] == recurrent
+    assert meta["recurrent_mutation_freq"] == recurrent
+
+    np.random.seed(1)
+    _, mutation_probabilities, attachments = simulate_read_counts_isa_resampled(
+        tree, error_rate=0.005, num_reads=500, num_cells=1000, concentration=120
+    )
+    dup_rows = mutation_probabilities[attachments == dup]
+    assert dup_rows.shape[0] > 0
+    # Resampled => values vary; mode-preserving => mean near the pinned value.
+    assert dup_rows[:, idx].std() > 0
+    assert 0.04 < dup_rows[:, idx].mean() < 0.12

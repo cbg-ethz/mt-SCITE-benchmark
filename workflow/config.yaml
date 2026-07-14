@@ -42,3 +42,32 @@ isa_initial_mutation_freqs: [0.01, 0.1]
 ## 500 reads, init freq 0.1, 3 seeds) reuses existing keys / inline literals in
 ## rule all. Separate *_isa_rec* dirs (7-field paths).
 isa_rec_recurrent_freqs: [0.05, 0.07]
+
+## ===== Sensitivity analyses on the PER-CELL RESAMPLING engine =====
+## Both reuse concentration / error_rate / inf_error_rates / seeds (10 seeds).
+
+## Resampled coverage-50 sensitivity: per-cell resampling engine, separate dirs,
+## single corner 10 muts / 500 cells / init freq 0.1 / 50 reads, all error rates.
+cov50_resampled_num_mutations: [10]
+cov50_resampled_num_cells: [500]
+cov50_resampled_num_reads: [50]
+cov50_resampled_initial_mutation_freqs: [0.1]
+
+## Resampled ISA-recurrent sensitivity: per-cell resampling engine. Recurrent
+## (duplicated) mutation pinned at 7% and 1%, straddling the 0.05 VAF filter.
+## Single corner 10 muts / 500 cells / 500 reads / init freq 0.1, all error rates.
+## Separate *_isa_rec_resampled* dirs (7-field paths).
+isa_rec_resampled_num_mutations: [10]
+isa_rec_resampled_num_cells: [500]
+isa_rec_resampled_num_reads: [500]
+isa_rec_resampled_initial_mutation_freqs: [0.1]
+isa_rec_resampled_recurrent_freqs: [0.01, 0.07]
+
+## 50-mutation extension of the standard resampled benchmark. Same shape as the
+## 10-mut grid (cells {100,500}, 3 error rates, 10 seeds). Both init freqs, but run
+## as two ORDERED targets (resampled_50mut_freq0p1 first, then resampled_50mut_freq0p01),
+## so init-freq lists live in the Snakefile rules, not here. resampled_num_mutations
+## stays [10] so the default rule all keeps building only the existing 10-mut grid.
+resampled50_num_mutations: [50]
+resampled50_num_cells: [100, 500]
+resampled50_num_reads: [500]

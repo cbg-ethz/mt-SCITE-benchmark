@@ -28,10 +28,16 @@ rule perform_kcval_to_learn_error_resampled:
         "../results/inference_output_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/seed_{seed}/val_scores.txt",
         "../results/inference_output_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/seed_{seed}/val_scores_star_trees.txt"
 
+    threads: 7
+
     params:
         input_dir = "../results/inference_output_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/seed_{seed}"
 
-    shell:"""python ../software/mt-SCITE/scripts/cv.py --mtscite_bin_path ../software/mt-SCITE/mtscite --directory {params.input_dir} -o {params.input_dir} -n False"""
+    # Parallelised CV (cv_parallel.py) over the candidate error rates x reps -- the
+    # heavy step at 50 mutations. Omitting --no-normalise keeps normalised=True
+    # (matching cv.py's effective behaviour); cv_parallel.py's output format is
+    # patched to match cv.py so pick_best_error_rate_5.py parses it unchanged.
+    shell:"""python ../software/mt-SCITE/scripts/cv_parallel.py --mtscite_bin_path ../software/mt-SCITE/mtscite --directory {params.input_dir} -o {params.input_dir} --n_workers {threads}"""
 
 
 # Strategy 5 (LLQ) — the one used in the manuscript.

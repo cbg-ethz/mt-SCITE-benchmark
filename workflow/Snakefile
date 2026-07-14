@@ -353,6 +353,128 @@ rule all:
                 "../results/inference_output_isa_rec_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
                 "../results/inference_output_isa_rec/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
             ]
+        ],
+        # --- Sensitivity: coverage-50 on the per-cell RESAMPLING engine ---
+        # Ground-truth cell-cell distance (attachment-based; forces simulate_data_cov50_resampled).
+        expand(
+            "../results/simulated_data_cov50_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/cell_cell_distance_{seed}.npy",
+            num_mutations=config['cov50_resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_resampled_num_reads'],
+            num_cells=config['cov50_resampled_num_cells'],
+            initial_mutation_freq=config['cov50_resampled_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # NJ cell tree.
+        expand(
+            "../results/inference_output_cov50_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/nj_{seed}.newick",
+            num_mutations=config['cov50_resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_resampled_num_reads'],
+            num_cells=config['cov50_resampled_num_cells'],
+            initial_mutation_freq=config['cov50_resampled_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # UPGMA cell tree.
+        expand(
+            "../results/inference_output_cov50_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/upgma_{seed}.newick",
+            num_mutations=config['cov50_resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_resampled_num_reads'],
+            num_cells=config['cov50_resampled_num_cells'],
+            initial_mutation_freq=config['cov50_resampled_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # SCITE WITH -a (cell attachments .gv) for the cell-cell distance plot.
+        expand(
+            "../results/inference_output_cov50_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+            num_mutations=config['cov50_resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_resampled_num_reads'],
+            num_cells=config['cov50_resampled_num_cells'],
+            initial_mutation_freq=config['cov50_resampled_initial_mutation_freqs'],
+            inf_error_rate=config['inf_error_rates'],
+            seed=config['seeds'],
+        ),
+        # SCITE WITHOUT -a (mutation-tree .gv) for the parent-child plot.
+        expand(
+            "../results/inference_output_cov50_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+            num_mutations=config['cov50_resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_resampled_num_reads'],
+            num_cells=config['cov50_resampled_num_cells'],
+            initial_mutation_freq=config['cov50_resampled_initial_mutation_freqs'],
+            inf_error_rate=config['inf_error_rates'],
+            seed=config['seeds'],
+        ),
+        # Merlin cell tree (pulls edge list + Amatrix -> cell tree).
+        expand(
+            "../results/inference_output_cov50_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/merlin_{seed}.newick",
+            num_mutations=config['cov50_resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_resampled_num_reads'],
+            num_cells=config['cov50_resampled_num_cells'],
+            initial_mutation_freq=config['cov50_resampled_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # Learned mt-SCITE (strategy 5) with attachments — pulls the full chain.
+        expand(
+            "../results/inference_output_cov50_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/best_learned_tree_5_{seed}_map0.gv",
+            num_mutations=config['cov50_resampled_num_mutations'],
+            concentration=config['concentration'],
+            error_rate=config['error_rate'],
+            num_reads=config['cov50_resampled_num_reads'],
+            num_cells=config['cov50_resampled_num_cells'],
+            initial_mutation_freq=config['cov50_resampled_initial_mutation_freqs'],
+            seed=config['seeds'],
+        ),
+        # --- Sensitivity: ISA recurrent 7%/1% on the per-cell RESAMPLING engine ---
+        # 10 seeds, 500 cells, init freq 0.1, recurrent pinned at {0.01, 0.07}, all
+        # error rates. Each target pulls its full upstream chain (sim -> inference).
+        *[
+            expand(
+                template,
+                num_mutations=config['isa_rec_resampled_num_mutations'],
+                concentration=config['concentration'],
+                error_rate=config['error_rate'],
+                num_reads=config['isa_rec_resampled_num_reads'],
+                num_cells=config['isa_rec_resampled_num_cells'],
+                initial_mutation_freq=config['isa_rec_resampled_initial_mutation_freqs'],
+                recurrent_freq=config['isa_rec_resampled_recurrent_freqs'],
+                seed=config['seeds'],
+            )
+            for template in [
+                "../results/simulated_data_isa_rec_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/cell_cell_distance_{seed}.npy",
+                "../results/inference_output_isa_rec_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/nj_{seed}.newick",
+                "../results/inference_output_isa_rec_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/upgma_{seed}.newick",
+                "../results/inference_output_isa_rec_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/merlin_{seed}.newick",
+                "../results/inference_output_isa_rec_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/best_learned_tree_5_{seed}_map0.gv",
+            ]
+        ],
+        # SCITE targets (×3 inf_error_rates): with -a (cell) and without -a (mutation).
+        *[
+            expand(
+                template,
+                num_mutations=config['isa_rec_resampled_num_mutations'],
+                concentration=config['concentration'],
+                error_rate=config['error_rate'],
+                num_reads=config['isa_rec_resampled_num_reads'],
+                num_cells=config['isa_rec_resampled_num_cells'],
+                initial_mutation_freq=config['isa_rec_resampled_initial_mutation_freqs'],
+                recurrent_freq=config['isa_rec_resampled_recurrent_freqs'],
+                inf_error_rate=config['inf_error_rates'],
+                seed=config['seeds'],
+            )
+            for template in [
+                "../results/inference_output_isa_rec_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+                "../results/inference_output_isa_rec_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/scite_{inf_error_rate}_{seed}_ml0.gv",
+            ]
         ]
 
 #run scite
@@ -493,3 +615,121 @@ include: 'rules/run_learned_mt-scite_cell_isa.smk'
 # ISA fixed-recurrent-frequency prototype (VAF-asymmetry experiment, revision b)
 include: 'rules/simulation_isa_rec.smk'
 include: 'rules/inference_isa_rec.smk'
+
+# Coverage-50 sensitivity on the per-cell resampling engine
+include: 'rules/simulation_cov50_resampled.smk'
+include: 'rules/run_nj_cov50_resampled.smk'
+include: 'rules/run_upgma_cov50_resampled.smk'
+include: 'rules/run_scite_cov50_resampled.smk'
+include: 'rules/run_scite_cell_cov50_resampled.smk'
+include: 'rules/run_merlin_cov50_resampled.smk'
+include: 'rules/run_mt-scite_cov50_resampled.smk'
+include: 'rules/run_learned_mt-scite_cell_cov50_resampled.smk'
+
+# ISA fixed-recurrent-frequency sensitivity on the per-cell resampling engine
+include: 'rules/simulation_isa_rec_resampled.smk'
+include: 'rules/inference_isa_rec_resampled.smk'
+
+
+# ---------------------------------------------------------------------------
+# Aggregate (phony) targets to run each resampled sensitivity pipeline on its
+# own, so a focused run (e.g. `snakemake --cores 12 cov50_resampled`) finishes a
+# complete result set sooner than the combined default `rule all`. The wildcard
+# dicts below are the same config keys used by the corresponding blocks in
+# `rule all`, so these targets stay in sync.
+# ---------------------------------------------------------------------------
+_COV50R = dict(
+    num_mutations=config['cov50_resampled_num_mutations'],
+    concentration=config['concentration'],
+    error_rate=config['error_rate'],
+    num_reads=config['cov50_resampled_num_reads'],
+    num_cells=config['cov50_resampled_num_cells'],
+    initial_mutation_freq=config['cov50_resampled_initial_mutation_freqs'],
+)
+_ISAR = dict(
+    num_mutations=config['isa_rec_resampled_num_mutations'],
+    concentration=config['concentration'],
+    error_rate=config['error_rate'],
+    num_reads=config['isa_rec_resampled_num_reads'],
+    num_cells=config['isa_rec_resampled_num_cells'],
+    initial_mutation_freq=config['isa_rec_resampled_initial_mutation_freqs'],
+    recurrent_freq=config['isa_rec_resampled_recurrent_freqs'],
+)
+
+
+rule cov50_resampled:
+    input:
+        expand("../results/simulated_data_cov50_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/cell_cell_distance_{seed}.npy", **_COV50R, seed=config['seeds']),
+        expand("../results/inference_output_cov50_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/nj_{seed}.newick", **_COV50R, seed=config['seeds']),
+        expand("../results/inference_output_cov50_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/upgma_{seed}.newick", **_COV50R, seed=config['seeds']),
+        expand("../results/inference_output_cov50_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/scite_{inf_error_rate}_{seed}_ml0.gv", **_COV50R, inf_error_rate=config['inf_error_rates'], seed=config['seeds']),
+        expand("../results/inference_output_cov50_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/scite_{inf_error_rate}_{seed}_ml0.gv", **_COV50R, inf_error_rate=config['inf_error_rates'], seed=config['seeds']),
+        expand("../results/inference_output_cov50_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/merlin_{seed}.newick", **_COV50R, seed=config['seeds']),
+        expand("../results/inference_output_cov50_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}/best_learned_tree_5_{seed}_map0.gv", **_COV50R, seed=config['seeds']),
+
+
+rule isa_rec_resampled:
+    input:
+        expand("../results/simulated_data_isa_rec_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/cell_cell_distance_{seed}.npy", **_ISAR, seed=config['seeds']),
+        expand("../results/inference_output_isa_rec_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/nj_{seed}.newick", **_ISAR, seed=config['seeds']),
+        expand("../results/inference_output_isa_rec_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/upgma_{seed}.newick", **_ISAR, seed=config['seeds']),
+        expand("../results/inference_output_isa_rec_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/scite_{inf_error_rate}_{seed}_ml0.gv", **_ISAR, inf_error_rate=config['inf_error_rates'], seed=config['seeds']),
+        expand("../results/inference_output_isa_rec_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/scite_{inf_error_rate}_{seed}_ml0.gv", **_ISAR, inf_error_rate=config['inf_error_rates'], seed=config['seeds']),
+        expand("../results/inference_output_isa_rec_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/merlin_{seed}.newick", **_ISAR, seed=config['seeds']),
+        expand("../results/inference_output_isa_rec_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}_{recurrent_freq}/best_learned_tree_5_{seed}_map0.gv", **_ISAR, seed=config['seeds']),
+
+
+# ---------------------------------------------------------------------------
+# 50-mutation extension of the standard resampled benchmark. The 8 *_resampled.smk
+# rules are wildcard-general, so the existing rules build the 50_* corners directly.
+# Two ORDERED aggregate targets (one per init freq) let the init-0.1 half finish
+# before init-0.01 starts: run `resampled_50mut_freq0p1` then `resampled_50mut_freq0p01`.
+# `resampled_num_mutations` is left at [10] so the default `rule all` is unaffected.
+# ---------------------------------------------------------------------------
+def _resampled50_targets(init_freq, include_merlin=True):
+    common = dict(
+        num_mutations=config['resampled50_num_mutations'],
+        concentration=config['concentration'],
+        error_rate=config['error_rate'],
+        num_reads=config['resampled50_num_reads'],
+        num_cells=config['resampled50_num_cells'],
+        initial_mutation_freq=[init_freq],
+    )
+    _SIM = "../results/simulated_data_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}"
+    _INF = "../results/inference_output_resampled/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}"
+    _CELL = "../results/inference_output_resampled_cell/{num_mutations}_{concentration}_{error_rate}_{num_reads}_{num_cells}_{initial_mutation_freq}"
+    targets = []
+    targets += expand(_SIM + "/cell_cell_distance_{seed}.npy", **common, seed=config['seeds'])
+    targets += expand(_CELL + "/nj_{seed}.newick", **common, seed=config['seeds'])
+    targets += expand(_CELL + "/upgma_{seed}.newick", **common, seed=config['seeds'])
+    targets += expand(_CELL + "/scite_{inf_error_rate}_{seed}_ml0.gv", **common, inf_error_rate=config['inf_error_rates'], seed=config['seeds'])
+    targets += expand(_INF + "/scite_{inf_error_rate}_{seed}_ml0.gv", **common, inf_error_rate=config['inf_error_rates'], seed=config['seeds'])
+    if include_merlin:
+        # Merlin is the slow 50-mut bottleneck (cost ~ mutations^2); it can be
+        # deferred via the *_nomerlin targets and filled in by the full targets later.
+        targets += expand(_CELL + "/merlin_{seed}.newick", **common, seed=config['seeds'])
+    targets += expand(_CELL + "/best_learned_tree_5_{seed}_map0.gv", **common, seed=config['seeds'])
+    return targets
+
+
+rule resampled_50mut_freq0p1:    # init freq 0.1 -- run FIRST
+    input:
+        _resampled50_targets(0.1)
+
+
+rule resampled_50mut_freq0p01:   # init freq 0.01 -- run SECOND
+    input:
+        _resampled50_targets(0.01)
+
+
+# Everything-but-Merlin variants: run these first to get NJ/UPGMA/SCITE/mt-SCITE
+# quickly; the slow 50-mut Merlin is deferred and filled in later by running the
+# full rules above (which re-use all already-built non-Merlin outputs).
+rule resampled_50mut_freq0p1_nomerlin:    # init 0.1, no Merlin -- run FIRST
+    input:
+        _resampled50_targets(0.1, include_merlin=False)
+
+
+rule resampled_50mut_freq0p01_nomerlin:   # init 0.01, no Merlin -- run SECOND
+    input:
+        _resampled50_targets(0.01, include_merlin=False)
